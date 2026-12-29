@@ -1,0 +1,162 @@
+/** @jsxImportSource hono/jsx/dom */
+import { useState } from "hono/jsx/dom";
+import { Monitor, Palette, Languages, Power } from "lucide";
+import { icon } from "../components/icon";
+import type { Translate } from "../types";
+type LaunchAtLoginStatus = {
+  supported: boolean;
+  enabled: boolean;
+  requiresApproval: boolean;
+  failed: boolean;
+};
+type LaunchAtLoginBridge = {
+  postMessage: (
+    command: "status" | "enable" | "disable",
+  ) => Promise<LaunchAtLoginStatus>;
+};
+const launchAtLogin = (
+  window as Window & {
+    webkit?: { messageHandlers?: { launchAtLogin?: LaunchAtLoginBridge } };
+  }
+).webkit?.messageHandlers?.launchAtLogin;
+export function useLoginItem() {
+  const [loginItem, setLoginItem] = useState<LaunchAtLoginStatus>();
+  const [loginPending, setLoginPending] = useState(false);
+  async function sendLaunchAtLogin(command: "status" | "enable" | "disable") {
+    if (!launchAtLogin) return;
+    if (command !== "status") setLoginPending(true);
+    try {
+      setLoginItem(await launchAtLogin.postMessage(command));
+    } catch {
+      setLoginItem((old) => ({
+        supported: old?.supported ?? true,
+        enabled: old?.enabled ?? false,
+        requiresApproval: old?.requiresApproval ?? false,
+        failed: true,
+      }));
+    } finally {
+      setLoginPending(false);
+    }
+  }
+  return { loginItem, loginPending, sendLaunchAtLogin };
+}
+type Preferences = {
+  t: Translate;
+  mode: string;
+  lang: string;
+  theme: string;
+  setMode: (mode: string) => void;
+  setLang: (lang: string) => void;
+  setTheme: (theme: string) => void;
+  login: ReturnType<typeof useLoginItem>;
+};
+export function GeneralSettings({
+  t,
+  mode,
+  lang,
+  theme,
+  setMode,
+  setLang,
+  setTheme,
+  login,
+}: Preferences) {
+  const { loginItem, loginPending, sendLaunchAtLogin } = login;
+  return (
+    <div class="preferences">
+      <div class="fieldGroup modeField">
+        <label for="pref-mode">
+          {icon(Monitor, 15)}
+          {t("显示模式", "Display mode")}
+        </label>
+        <select
+          id="pref-mode"
+          class="select"
+          value={mode}
+          onChange={(e) =>
+            setMode((e.currentTarget as HTMLSelectElement).value)
+          }
+        >
+          <option value="system">{t("跟随系统", "System")}</option>
+          <option value="dark">{t("暗黑", "Dark")}</option>
+          <option value="light">{t("明亮", "Light")}</option>
+        </select>
+      </div>{" "}
+      <div class="fieldGroup">
+        <label for="pref-theme">
+          {icon(Palette, 15)}
+          {t("主题风格", "Theme")}
+        </label>
+        <select
+          id="pref-theme"
+          class="select"
+          aria-label="Theme"
+          value={theme}
+          onChange={(e) =>
+            setTheme((e.currentTarget as HTMLSelectElement).value)
+          }
+        >
+          <option value="violet">{t("紫罗兰", "Violet")}</option>
+          <option value="ocean">{t("海蓝", "Ocean")}</option>
+          <option value="jade">{t("翡翠", "Jade")}</option>
+        </select>
+      </div>
+      <div class="fieldGroup">
+        <label for="pref-lang">
+          {icon(Languages, 15)}
+          {t("界面语言", "Language")}
+        </label>
+        <select
+          id="pref-lang"
+          class="select"
+          aria-label="Language"
+          value={lang}
+          onChange={(e) =>
+            setLang((e.currentTarget as HTMLSelectElement).value)
+          }
+        >
+          <option value="zh">简体中文</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="fieldGroup">
+        <label for="pref-login">
+          {icon(Power, 15)}
+          {t("开机自启动", "Launch at login")}
+        </label>
+        <select
+          id="pref-login"
+          class="select"
+          value={loginItem?.enabled ? "enable" : "disable"}
+          disabled={!launchAtLogin || !loginItem?.supported || loginPending}
+          onChange={(e) => {
+            const el = e.currentTarget as HTMLSelectElement;
+            const command = el.value === "enable" ? "enable" : "disable";
+            el.value = loginItem?.enabled ? "enable" : "disable";
+            void sendLaunchAtLogin(command);
+          }}
+        >
+          <option value="enable">{t("开启", "On")}</option>
+          <option value="disable">{t("关闭", "Off")}</option>
+        </select>
+      </div>
+      {(!launchAtLogin || loginItem?.requiresApproval || loginItem?.failed) && (
+        <p class="loginHint">
+          {!launchAtLogin
+            ? t(
+                "请在 macOS 客户端中设置开机自启动。",
+                "Configure launch at login in the macOS app.",
+              )
+            : loginItem?.requiresApproval
+              ? t(
+                  "请在系统设置 → 通用 → 登录项中允许 Veil。",
+                  "Allow Veil in System Settings → General → Login Items.",
+                )
+              : t(
+                  "开机自启动设置失败，请确认应用已放入应用程序目录。",
+                  "Failed to update login item. Make sure Veil is in Applications.",
+                )}
+        </p>
+      )}
+    </div>
+  );
+}

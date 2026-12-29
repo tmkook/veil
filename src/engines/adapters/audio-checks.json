@@ -1,0 +1,12 @@
+{
+  "darwin-arm64/cloakbrowser/145.0.7632.109.2": [
+    48000,
+    48000,
+    48000
+  ],
+  "darwin-arm64/fingerprint-chromium/148.0.7778.215": [
+    44100,
+    48000,
+    96000
+  ]
+}

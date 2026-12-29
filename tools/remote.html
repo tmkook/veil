@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><title>Veil · 远程控制测试</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 980px;
+      margin: 5vh auto;
+      background: #f6f6fa;
+      color: #1c1935;
+      font: 15px/1.6 system-ui;
+      padding: 0 20px;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .row + .row { margin-top: 12px; }
+    #remove { color: #b3261e; }
+    header {
+      justify-content: space-between;
+    }
+    h1 {
+      font-size: 23px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 12px;
+    }
+    section {
+      background: white;
+      border: 1px solid #dedee7;
+      padding: 22px;
+      border-radius: 14px;
+      margin: 14px 0;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #d9d7e5;
+      background: white;
+      color: inherit;
+      font: inherit;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #6c43df;
+    }
+    .primary {
+      background: #6340da;
+      color: white;
+    }
+    input:not([type="checkbox"]),
+    select {
+      flex: 1;
+    }
+    small {
+      color: #68627c;
+    }
+    textarea,
+    pre {
+      font: 13px/1.6 monospace;
+      width: 100%;
+      margin: 12px 0;
+    }
+    pre {
+      padding: 16px;
+      background: #19182c;
+      color: #eee;
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      border-radius: 10px;
+    }
+    strong {
+      color: #6340da;
+    }
+  </style>
+  <header>
+    <h1>Veil · 远程控制测试</h1>
+    <strong id="state">等待连接</strong>
+  </header>
+  <section>
+    <h2>1　连接本机工作台</h2>
+    <div class="row">
+      <input readonly id="endpoint" aria-label="地址" /><button id="copy">
+        复制地址
+      </button>
+    </div>
+    <small
+      >在「设置 → 远程控制」中粘贴此地址并连接。测试结束后请断开连接。</small
+    >
+  </section>
+  <section>
+    <h2>2　选择窗口</h2>
+    <div class="row">
+      <select id="tag" aria-label="标签"></select
+      ><select id="profile" aria-label="窗口"></select
+      ><button id="refresh">刷新</button><button id="open">打开</button
+      ><button id="close">关闭</button>
+    </div>
+    <div class="row">
+      <input id="profileName" aria-label="窗口名称" maxlength="64" placeholder="窗口名称" />
+      <input id="profileTag" aria-label="窗口标签" maxlength="64" placeholder="窗口标签" />
+      <button id="update">保存名称和标签</button>
+      <button id="remove">删除窗口</button>
+    </div>
+    <div class="row">
+      <select id="device" aria-label="设备类型" disabled>
+        <option value="" disabled selected>选择设备类型</option>
+        <option value="all">全部设备</option>
+        <option>Windows</option>
+        <option>MacBook</option>
+        <option>iPhone</option>
+        <option>Android</option>
+        <option>Tablet</option>
+      </select>
+      <select id="template" aria-label="新窗口模板" disabled></select>
+      <button id="create" class="primary" disabled>从模板创建</button>
+    </div>
+  </section>
+  <section>
+    <h2>3　运行已注册脚本</h2>
+    <div class="row">
+      <select id="script" aria-label="脚本"></select
+      ><label><input id="headless" type="checkbox" checked /> 无头运行</label
+      ><label><input id="after" type="checkbox" checked /> 执行后关闭</label>
+    </div>
+    <textarea rows="3" id="params" aria-label="JSON 参数">{}</textarea>
+    <div class="row">
+      <button class="primary" id="run">执行脚本</button
+      ><button id="queue">加入队列</button><button id="tasks">任务列表</button
+      ><button id="clear">清屏</button>
+    </div>
+    <pre id="log" aria-live="polite">等待工作台连接…</pre>
+  </section>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      base = "ws://" + location.host;
+    $("endpoint").value = base + "/agent?key=__KEY__";
+    const ws = new WebSocket(base + "/console?key=__KEY__");
+    let rows = [], nextProfile = "", scripts = [],
+      connected = false;
+    const requests = new Map();
+    function log(obj) {
+      $("log").textContent = (
+        JSON.stringify(obj, null, 2) +
+        "\n" +
+        $("log").textContent
+      ).slice(0, 60000);
+    }
+    function send(op, args = {}) {
+      if (!connected) return log("请先连接工作台");
+      const requestId = crypto.randomUUID();
+      requests.set(requestId, op);
+      ws.send(JSON.stringify({ requestId, op, ...args }));
+      return requestId;
+    }
+    function options(id, items) {
+      const s = $(id),
+        old = s.value;
+      s.replaceChildren(...items.map(([v, t]) => new Option(t, v)));
+      if (items.some(([v]) => v === old)) s.value = old;
+    }
+    let templateRequest;
+    function resetTemplates() {
+      templateRequest = undefined;
+      $("template").replaceChildren();
+      $("template").disabled = $("create").disabled = true;
+    }
+    $("device").onchange = () => {
+      resetTemplates();
+      const device = $("device").value;
+      templateRequest = send("template.list", device === "all" ? {} : { device });
+    };
+    function load() {
+      resetTemplates();
+      $("device").value = "";
+      $("device").disabled = true;
+      send("hello");
+      send("tag.list");
+      send("script.list");
+      profiles();
+    }
+    function profiles() {
+      send("profile.list", { tag: $("tag").value || undefined });
+    }
+    function selected() {
+      const row = rows.find(p => p.id === $("profile").value);
+      $("profileName").value = row?.name || "";
+      $("profileTag").value = row?.tag || "";
+      $("update").disabled = $("remove").disabled = !row;
+    }
+    $("profile").onchange = selected;
+    $("create").onclick = () => {
+      const templateId = $("template").value;
+      if (templateId) send("profile.create", {templateId, tag: $("tag").value});
+    };
+    $("update").onclick = () => {
+      const profileId = $("profile").value;
+      if (profileId) send("profile.update", {
+        profileId, name: $("profileName").value, tag: $("profileTag").value,
+      });
+    };
+    $("remove").onclick = () => {
+      const row = rows.find(p => p.id === $("profile").value);
+      if (row && confirm("删除窗口「" + row.name + "」及其本地登录数据？此操作不可撤销。"))
+        send("profile.remove", {profileId: row.id});
+    };
+    function params() {
+      const scriptId = $("script").value;
+      $("params").disabled = $("queue").disabled = $("run").disabled = true;
+      if (scriptId) send("script.schema", {scriptId});
+    }
+    function showParams(s) {
+      if (s.id !== $("script").value) return;
+      $("params").disabled = $("queue").disabled = $("run").disabled = false;
+      $("params").value = JSON.stringify(
+        Object.fromEntries(
+          Object.entries(s?.fields || {}).map(([k, f]) => [
+            k,
+            f.default,
+          ]),
+        ),
+        null,
+        2,
+      );
+    }
+    ws.onclose = () => {
+      $("state").textContent = "测试服务已断开";
+      connected = false;
+    };
+    ws.onmessage = (e) => {
+      const x = JSON.parse(e.data);
+      if ("connected" in x) {
+        connected = x.connected;
+        $("state").textContent = connected ? "已连接" : "等待连接";
+        if (connected) load();
+        else {
+          requests.clear();
+          resetTemplates();
+          $("device").disabled = true;
+        }
+        return;
+      }
+      log(x);
+      const op = requests.get(x.requestId);
+      requests.delete(x.requestId);
+      if (!x.ok) return;
+      if (op === "hello")
+        $("device").disabled = !x.result.capabilities.includes("template.list");
+      if (op === "template.list" && x.requestId === templateRequest) {
+        options("template", x.result.map(m => [m.id, m.device + " · " + m.name]));
+        $("template").disabled = $("create").disabled = !x.result.length;
+      }
+      if (["profile.create", "profile.update", "profile.remove"].includes(op)) {
+        nextProfile = x.result.removed ? "" : x.result.id;
+        $("tag").value = "";
+        send("tag.list");
+        profiles();
+      }
+      if (op === "tag.list")
+        options("tag", [["", "全部标签"], ...x.result.map((t) => [t, t])]);
+      if (op === "profile.list") {
+        rows = x.result;
+        options(
+          "profile",
+          x.result.map((p) => [p.id, p.name + " · " + p.state]),
+        );
+        if (nextProfile) $("profile").value = nextProfile;
+        nextProfile = "";
+        selected();
+      }
+      if (op === "script.schema") showParams(x.result);
+      if (op === "script.list") {
+        scripts = x.result;
+        options(
+          "script",
+          scripts.map((s) => [s.id, s.meta.name]),
+        );
+        params();
+      }
+      if (["profile.open", "profile.close"].includes(op)) profiles();
+    };
+    $("copy").onclick = () =>
+      navigator.clipboard.writeText($("endpoint").value);
+    $("refresh").onclick = load;
+    $("tag").onchange = profiles;
+    $("script").onchange = params;
+    $("clear").onclick = () => ($("log").textContent = "");
+    for (const action of ["open", "close", "tasks"])
+      $(action).onclick = () =>
+        send(action === "tasks" ? "task.list" : "profile." + action, {
+          profileId: $("profile").value,
+        });
+    for (const action of ["run", "queue"])
+      $(action).onclick = () => {
+        try {
+          const s = scripts.find((x) => x.id === $("script").value);
+          if (!s || !$("profile").value) return log("请选择窗口和脚本");
+          send(action === "run" ? "script.run" : "task.submit", {
+            ...(action === "queue" ? { taskOp: "script.run" } : {}),
+            profileId: $("profile").value,
+            scriptId: s.id,
+            hash: s.hash,
+            params: JSON.parse($("params").value),
+            headless: $("headless").checked,
+            closeAfter: $("after").checked,
+          });
+        } catch {
+          log("请填写合法 JSON");
+        }
+      };
+  </script>
+</html>

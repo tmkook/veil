@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit
+      - run: bun test
+
+  windows:
+    name: Windows installer smoke test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Stage Windows application
+        env:
+          VEIL_WIN_OUT: dist/Veil
+        run: bun run build:win
+      - name: Build, install, smoke test and uninstall
+        shell: pwsh
+        run: |
+          $env:RELEASE_TAG = "v" + (Get-Content package.json -Raw | ConvertFrom-Json).version
+          ./windows/installer.ps1 -Package dist/Veil

@@ -1,0 +1,14 @@
+node_modules/
+.data/
+.env
+
+dist/
+
+.DS_Store
+.env.*
+!.env.example
+*.p12
+*.p8
+*.pem
+*.key
+release-assets/

@@ -40,6 +40,8 @@ cat >"$contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 plist="$contents/Info.plist"
+accelerators=$(bun -e 'import {downloadAccelerators} from "./src/shared/downloads"; console.log(JSON.stringify(downloadAccelerators))')
+plutil -insert VeilDownloadAccelerators -json "$accelerators" "$plist"
 if [[ -z "${GRU_UPDATE_FEED:-}${GRU_UPDATE_PUBLIC_KEY:-}" ]]; then
   export GRU_UPDATE_FEED="https://raw.githubusercontent.com/tmkook/veil/gh-pages/appcast.xml"
   export GRU_UPDATE_PUBLIC_KEY=$(cat tools/update.pub)

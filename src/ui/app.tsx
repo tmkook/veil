@@ -485,6 +485,10 @@ export function App({ initial }: { initial: Snapshot }) {
                 setTheme={setTheme}
                 setMode={setMode}
                 login={login}
+                accelerator={data.accelerator}
+                setAccelerator={(accelerator) =>
+                  setData((old) => ({ ...old, accelerator }))
+                }
               />
             )}
             {section === "engines" && (

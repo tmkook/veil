@@ -1,3 +1,4 @@
+import { readAccelerator } from "@/core/downloads";
 import pkg from "../../package.json";
 import type { Snapshot, Activity } from "@/shared/contracts";
 import type { Runtime } from "@/core/runtime";
@@ -23,6 +24,7 @@ export function createViews(runtime: Runtime, remote: RemoteConnection) {
   const snapshot = (): Snapshot => ({
     version,
     projectUrl,
+    accelerator: readAccelerator(store.root),
     engines: runtime.engines.list(),
     scripts: runtime.library.list(),
     profileRevision: store.revision,

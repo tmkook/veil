@@ -17,6 +17,7 @@ export type Activity = {
 export type Snapshot = Activity &
   ProfileList & {
     version: string;
+    accelerator: import("./downloads").DownloadAccelerator;
     projectUrl: string;
     engines: ReturnType<Runtime["engines"]["list"]>;
     scripts: ReturnType<Runtime["library"]["list"]>;

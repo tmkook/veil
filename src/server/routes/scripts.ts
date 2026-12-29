@@ -1,3 +1,4 @@
+import { readAccelerator } from "@/core/downloads";
 import type { Hono } from "hono";
 import type { AppContext } from "../snapshot";
 import { importScript } from "@/automation/scripts";
@@ -71,7 +72,9 @@ export function registerScripts(
         source: string;
         code?: string;
       }>();
-      return c.json(await importScript(source.trim(), code));
+      return c.json(
+        await importScript(source.trim(), code, readAccelerator(store.root)),
+      );
     } catch (e) {
       return c.json(
         {

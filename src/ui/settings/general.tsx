@@ -1,6 +1,11 @@
 /** @jsxImportSource hono/jsx/dom */
 import { useState } from "hono/jsx/dom";
-import { Monitor, Palette, Languages, Power } from "lucide";
+import {
+  downloadAccelerators,
+  type DownloadAccelerator,
+} from "@/shared/downloads";
+import { postJson } from "../api";
+import { Download, Monitor, Palette, Languages, Power } from "lucide";
 import { icon } from "../components/icon";
 import type { Translate } from "../types";
 type LaunchAtLoginStatus = {
@@ -48,6 +53,8 @@ type Preferences = {
   setMode: (mode: string) => void;
   setLang: (lang: string) => void;
   setTheme: (theme: string) => void;
+  accelerator: DownloadAccelerator;
+  setAccelerator: (value: DownloadAccelerator) => void;
   login: ReturnType<typeof useLoginItem>;
 };
 export function GeneralSettings({
@@ -59,7 +66,26 @@ export function GeneralSettings({
   setLang,
   setTheme,
   login,
+  accelerator,
+  setAccelerator,
 }: Preferences) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  async function save(value: string) {
+    setSaving(value);
+    setFailed(false);
+    try {
+      const response = await postJson("/settings/download-accelerator", {
+        accelerator: value,
+      });
+      if (!response.ok) throw Error();
+      setAccelerator((await response.json()).accelerator);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(null);
+    }
+  }
   const { loginItem, loginPending, sendLaunchAtLogin } = login;
   return (
     <div class="preferences">
@@ -117,6 +143,42 @@ export function GeneralSettings({
           <option value="zh">简体中文</option>
           <option value="en">English</option>
         </select>
+      </div>
+      <div class="fieldGroup">
+        <label for="pref-accelerator">
+          {icon(Download, 15)}
+          {t("下载加速", "Download accelerator")}
+        </label>
+        <select
+          id="pref-accelerator"
+          class="select"
+          disabled={saving !== null}
+          value={saving ?? accelerator}
+          onChange={(e) =>
+            void save((e.currentTarget as HTMLSelectElement).value)
+          }
+        >
+          <option value="">{t("不加速", "Direct download")}</option>
+          {downloadAccelerators.map((prefix) => (
+            <option key={prefix} value={prefix}>
+              {prefix}
+            </option>
+          ))}
+        </select>
+        <p class="loginHint">
+          {t(
+            "应用到所有 GitHub 下载链接",
+            "Applies to all GitHub download links",
+          )}
+        </p>
+        {failed && (
+          <p role="alert">
+            {t(
+              "下载加速设置保存失败，请重试。",
+              "Could not save the download accelerator. Try again.",
+            )}
+          </p>
+        )}
       </div>
       <div class="fieldGroup">
         <label for="pref-login">

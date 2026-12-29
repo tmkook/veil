@@ -1,3 +1,4 @@
+import { saveAccelerator } from "@/core/downloads";
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
 import { registerUpdates } from "@/server/routes/updates";
@@ -120,6 +121,41 @@ test("Windows 下载上限与安装前复验，异常可重试，等待运行时
     expect(runtime.updateReady).toBe(false);
     await Bun.sleep(600);
     expect(restarts).toBe(1);
+  } finally {
+    await runtime.shutdown();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Windows 更新清单直连，仅安装包经过全局加速且仍校验签名和摘要", async () => {
+  const { pub, bytes, release } = fixture();
+  const root = mkdtempSync(join(tmpdir(), "veil-accelerated-"));
+  const runtime = new Runtime(new Profiles(root));
+  const requests: string[] = [];
+  const prefix = "https://moeyy.cn/gh-proxy/";
+  const update = new WindowsUpdate(join(root, "updates"), pub, async (url) => {
+    requests.push(url);
+    return url === feed ? Response.json(release) : new Response(bytes);
+  });
+  try {
+    saveAccelerator(root, prefix);
+    const app = new Hono();
+    registerUpdates(app, fetch, { runtime, update, restart: () => {} });
+    await app.request("/updates/prepare", {
+      method: "POST",
+      body: JSON.stringify({ tag: release.tag }),
+    });
+    for (let i = 0; i < 100 && update.state === "downloading"; i++)
+      await Bun.sleep(10);
+    expect(requests).toEqual([
+      feed,
+      prefix +
+        "https://github.com/tmkook/veil/releases/download/" +
+        release.tag +
+        "/Veil-Setup.exe",
+    ]);
+    expect(update.state).toBe("ready");
+    expect(update.check()).toEqual(release);
   } finally {
     await runtime.shutdown();
     rmSync(root, { recursive: true, force: true });

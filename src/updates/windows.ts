@@ -1,3 +1,7 @@
+import {
+  githubDownloadUrl,
+  type DownloadAccelerator,
+} from "@/shared/downloads";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import {
   mkdirSync,
@@ -106,7 +110,7 @@ export class WindowsUpdate {
     private key: string,
     private request: Request = fetch,
   ) {}
-  async prepare(tag: string) {
+  async prepare(tag: string, accelerator: DownloadAccelerator = "") {
     if (this.state !== "idle" && this.state !== "failed") return;
     this.state = "downloading";
     this.progress = 0;
@@ -126,7 +130,9 @@ export class WindowsUpdate {
         "/" +
         setup;
       const bytes = await download(
-        await this.request(url, { signal: AbortSignal.timeout(300000) }),
+        await this.request(githubDownloadUrl(url, accelerator), {
+          signal: AbortSignal.timeout(300000),
+        }),
         release.size,
         (n) => (this.progress = n),
       );

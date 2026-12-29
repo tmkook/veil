@@ -1,3 +1,4 @@
+import { readAccelerator } from "@/core/downloads";
 import type { WindowsUpdate } from "@/updates/windows";
 import type { Runtime } from "@/core/runtime";
 import type { Hono } from "hono";
@@ -19,7 +20,7 @@ export function registerUpdates(
         !/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(body.tag)
       )
         return c.json({ error: "invalid-tag" }, 400);
-      void update.prepare(body.tag);
+      void update.prepare(body.tag, readAccelerator(runtime.store.root));
       return c.json(status());
     });
     app.post("/updates/install", (c) => {

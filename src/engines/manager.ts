@@ -7,6 +7,8 @@ import {
   type PlatformKey,
   type VendorBuild,
 } from "./catalog";
+import { readAccelerator } from "@/core/downloads";
+import { githubDownloadUrl } from "@/shared/downloads";
 import { installVendor } from "./installer";
 import { assertSafeDownloadUrl } from "./download";
 import { fetchRemoteCatalog, type RemoteEngineSpec } from "./manifest";
@@ -434,9 +436,18 @@ export class Engines {
     const tmp = mkdtempSync(join(this.root, ".install-"));
     let backup = "";
     try {
-      const archive = await installVendor(this.root, tmp, vendor, (n) => {
-        if (this.job) this.job.progress = n;
-      });
+      // Only install third-party downloads when the catalog supplies a checksum.
+      const url = /^[a-f0-9]{64}$/i.test(vendor.digest)
+        ? githubDownloadUrl(vendor.url, readAccelerator(this.store.root))
+        : vendor.url;
+      const archive = await installVendor(
+        this.root,
+        tmp,
+        { ...vendor, url },
+        (n) => {
+          if (this.job) this.job.progress = n;
+        },
+      );
       if (this.probeLaunch && this.platform === process.platform) {
         const probe = await playwright.chromium.launch({
           executablePath: join(tmp, vendor.file),

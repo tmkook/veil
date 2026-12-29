@@ -37,7 +37,29 @@ final class Updates: NSObject, WKScriptMessageHandlerWithReply, SPUUpdaterDelega
   private var failed = false
   private var pendingInstall: (() -> Void)?
 
-  init(origin: URL) { self.origin = origin }
+  private let acceleratorFile: URL
+
+  init(origin: URL, root: URL) {
+    self.origin = origin
+    self.acceleratorFile = root.appendingPathComponent("download-accelerator")
+  }
+
+  // Change only the archive request. Sparkle verifies the original signed feed and ZIP.
+  func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem,
+    with request: NSMutableURLRequest) {
+    applyAccelerator(to: request)
+  }
+
+  func applyAccelerator(to request: NSMutableURLRequest) {
+    guard let url = request.url, url.scheme == "https", url.host == "github.com",
+      url.port == nil, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+      url.path.hasPrefix("/tmkook/veil/releases/download/"),
+      let prefix = try? String(contentsOf: acceleratorFile, encoding: .utf8),
+      let allowed = Bundle.main.object(forInfoDictionaryKey: "VeilDownloadAccelerators") as? [String],
+      allowed.contains(prefix), let target = URL(string: prefix + url.absoluteString)
+    else { return }
+    request.url = target
+  }
 
   func start(in view: WKWebView) {
     self.view = view

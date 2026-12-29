@@ -52,7 +52,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
   let smoke = CommandLine.arguments.contains("--smoke-test")
   let token = UUID().uuidString + UUID().uuidString
   lazy var origin = URL(string: "http://127.0.0.1:\(smoke ? Int.random(in: 49152...65535) : 48739)")!
-  lazy var updates = Updates(origin: origin)
+  lazy var updates = Updates(origin: origin, root: root)
   lazy var loginItem = LoginItem(origin: origin)
   var window: NSWindow!
   var view: WKWebView!
@@ -240,6 +240,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 const status = await window.webkit.messageHandlers.appUpdates.postMessage("status");
                 if (!status.build || status.failed || status.configured !== \(Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil)) throw Error("Update bridge failed");
                 if (!await (await fetch('/update-ready')).json()) throw Error("Unexpected update lock");
+                const select = document.querySelector('#pref-accelerator');
+                if (!select || select.value !== "" || select.options.length !== 5) throw Error("Missing accelerator");
+                const saved = await fetch("/settings/download-accelerator", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accelerator:select.options[4].value})});
+                if (!saved.ok) throw Error("Accelerator save failed");
                 const search = document.querySelector('input[type="search"]');
                 if (!search || search.spellcheck || search.getAttribute('autocorrect') !== 'off' ||
                     search.getAttribute('autocapitalize') !== 'off') throw Error("Input correction enabled");
@@ -258,7 +262,15 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
                 if case .success(let value) = result, let id = value as? String,
                   UUID(uuidString: id) != nil
                 {
-                  print("Update bridge: ready")
+                  let source = "https://github.com/tmkook/veil/releases/download/v0.0.1/Veil-v0.0.1-arm64.zip"
+                  let request = NSMutableURLRequest(url: URL(string: source)!)
+                  self.updates.applyAccelerator(to: request)
+                  guard self.updates.responds(to: NSSelectorFromString("updater:willDownloadUpdate:withRequest:")),
+                    request.url?.absoluteString == "https://moeyy.cn/gh-proxy/" + source else {
+                    self.fail("Sparkle download accelerator failed")
+                    return
+                  }
+                  print("Update bridge and download accelerator: ready")
                   let file = self.root.appendingPathComponent(id + ".json")
                   self.tested = FileManager.default.fileExists(atPath: file.path)
                 }

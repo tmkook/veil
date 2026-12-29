@@ -719,7 +719,37 @@ test.skipIf(!process.env.TEST_CHROME)(
         await page
           .locator(".preferences select")
           .evaluateAll((nodes) => nodes.map((node) => node.id)),
-      ).toEqual(["pref-mode", "pref-theme", "pref-lang", "pref-login"]);
+      ).toEqual([
+        "pref-mode",
+        "pref-theme",
+        "pref-lang",
+        "pref-accelerator",
+        "pref-login",
+      ]);
+      const accelerator = page.getByLabel("下载加速", { exact: true });
+      expect(await accelerator.inputValue()).toBe("");
+      expect(await accelerator.locator("option").allTextContents()).toEqual([
+        "不加速",
+        "https://ghproxy.net/",
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://moeyy.cn/gh-proxy/",
+      ]);
+      for (const value of ["https://moeyy.cn/gh-proxy/", ""]) {
+        const saved = page.waitForResponse("**/settings/download-accelerator");
+        await accelerator.selectOption(value);
+        expect((await (await saved).json()).accelerator).toBe(value);
+        expect(
+          await page.evaluate(
+            async () => (await (await fetch("/api")).json()).accelerator,
+          ),
+        ).toBe(value);
+        await click("内核管理");
+        expect(await accelerator.count()).toBe(0);
+        await click("通用设置");
+        expect(await accelerator.inputValue()).toBe(value);
+      }
+
       await page.locator("#pref-mode").selectOption("light");
       await page.locator("#pref-mode").selectOption("system");
       await page.locator("html:not(.dark)").waitFor({ state: "attached" });

@@ -1,4 +1,5 @@
 import type { WindowsUpdate } from "@/updates/windows";
+import { saveAccelerator } from "@/core/downloads";
 import { Hono } from "hono";
 import type { Runtime } from "@/core/runtime";
 import type { RemoteConnection } from "@/remote/connection";
@@ -29,6 +30,14 @@ export async function createApp(
   await registerAssets(app);
   const context = createViews(runtime, remote);
   const { store, activity, snapshot } = context;
+  app.post("/settings/download-accelerator", async (c) => {
+    try {
+      const { accelerator } = await c.req.json<{ accelerator: unknown }>();
+      return c.json({ accelerator: saveAccelerator(store.root, accelerator) });
+    } catch {
+      return c.json({ error: "download-accelerator" }, 400);
+    }
+  });
   app.get("/api", (c) => c.json(snapshot()));
   if (config.desktopSecret)
     app.get("/update-ready", (c) => c.json(runtime.updateReady));

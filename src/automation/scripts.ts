@@ -1,3 +1,7 @@
+import {
+  githubDownloadUrl,
+  type DownloadAccelerator,
+} from "@/shared/downloads";
 import { isAbsolute } from "node:path";
 
 export const limit = 512 * 1024;
@@ -287,7 +291,11 @@ export function parseScript(source: string, code: string) {
 }
 export type LocalScript = ReturnType<typeof parseScript>;
 
-export async function importScript(source: string, uploaded?: string) {
+export async function importScript(
+  source: string,
+  uploaded?: string,
+  accelerator: DownloadAccelerator = "",
+) {
   if (source.startsWith("file:") && uploaded !== undefined) {
     if (!source.endsWith(".js")) throw Error("script-source");
     return parseScript(source, uploaded);
@@ -309,7 +317,7 @@ export async function importScript(source: string, uploaded?: string) {
     url.password
   )
     throw Error("script-source");
-  const res = await fetch(url, {
+  const res = await fetch(githubDownloadUrl(url.href, accelerator), {
     redirect: "error",
     signal: AbortSignal.timeout(15000),
     credentials: "omit",

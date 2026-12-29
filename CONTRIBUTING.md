@@ -40,15 +40,16 @@ macOS 在 `Veil.app/Contents/Resources/studio/licenses/` 查看，Windows 在安
 
 ## 维护者发布流程
 
-1. 在 main 上准备好发布内容，按需更新 `.github/RELEASE.md` 并提交。每个新版本只运行一次 `bun run version:bump`，然后提交 `package.json`。首版为 `0.0.1`，末两位逢十进一，例如 `0.0.9 → 0.1.0`、`0.9.9 → 1.0.0`。构建或重试发布不会递增版本。
-2. 执行以下命令。Git 会同时推送 main 和对应标签。
+1. 在 `main` 上提交本次要发布的功能和文档，按需更新 `.github/RELEASE.md`。请确认新增文件已纳入 Git。发布命令不会提交未跟踪文件。
+2. 在项目根目录执行以下命令。
 
 ```sh
-bun run check &&
-tag="v$(bun -p 'require("./package.json").version')" &&
-git tag -a "$tag" -m "Veil $tag" &&
-git push --atomic origin main "$tag"
+bun run release
 ```
+
+命令检查工作区、远端 main 和标签，自动递增版本，运行 `bun run check`，只提交 `package.json`，创建带注释的版本标签，再原子推送 main 和标签。无需先运行 `version:bump`。版本末两位逢十进一，例如 `0.0.9 → 0.1.0`、`0.9.9 → 1.0.0`。
+
+本地检查失败会恢复原版本。若版本提交已创建但推送失败，修复网络或权限后可直接重跑同一命令，保留该版本提交作为 HEAD。若标签已经推送，构建失败请在 GitHub Actions 重跑失败的任务，避免再次递增版本。
 
 3. 在 Actions → Release 查看结果。标签和版本必须一致。检查通过后分别构建 macOS arm64 与 Windows x64，使用包内 Bun 检查首页、API、版本与静态资源，校验两份产物后创建 GitHub Release。只上传包含 Veil.app 的 ZIP 和 Veil-Setup.exe，SHA-256 写入发布说明。仅发布任务拥有仓库内容写权限。临时失败可重新运行任务，已公开的版本请用新版本修复。
 

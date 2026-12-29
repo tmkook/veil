@@ -8,6 +8,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "release": "bun tools/release.ts",
     "version:bump": "bun tools/version.ts",
     "release:mac": "bash macos/release.sh",
     "build:mac": "bash macos/build.sh",

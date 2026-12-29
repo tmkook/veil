@@ -10,6 +10,7 @@ export const REMOTE_CAPABILITIES = [
   "profile.remove",
   "profile.open",
   "profile.close",
+  "profile.pages",
   "script.list",
   "script.schema",
   "script.run",
@@ -34,6 +35,12 @@ export type Command = {
   device?: string;
   name?: string;
   tag?: string;
+  note?: string;
+  entry?: string;
+  proxy?: string;
+  blockImages?: boolean;
+  engine?: string;
+  seed?: number;
   waitMs?: number;
   profileId?: string;
   scriptId?: string;
@@ -43,6 +50,11 @@ export type Command = {
   params?: Record<string, unknown>;
   headless?: boolean;
   closeAfter?: boolean;
+  pageIndex?: number;
+  screenshot?: boolean;
+  type?: string;
+  quality?: number;
+  fullPage?: boolean;
 };
 export function fail(code: string): never {
   throw new RemoteProtocolError(code, code);
@@ -51,7 +63,7 @@ export function errorCode(error: unknown) {
   if (error instanceof RemoteProtocolError) return error.code;
   const message = error instanceof Error ? error.message : String(error);
   if (
-    /^(script-[a-z-]+|queue-full|queue-timeout|client-shutting-down|engine-[a-z-]+)$/.test(
+    /^(script-[a-z-]+|queue-full|queue-timeout|client-shutting-down|engine-[a-z-]+|page-not-found|screenshot-failed)$/.test(
       message,
     )
   )

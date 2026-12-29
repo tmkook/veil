@@ -84,12 +84,12 @@ export function Diagnostics({
           }}
         >
           <div class="fieldGroup">
-            <label for="diagnostic-profile">{t("目标窗口", "Profile")}</label>
             <div class="inlineField">
               <select
                 id="diagnostic-profile"
                 class="select"
                 name="diagnosticProfile"
+                aria-label={t("目标窗口", "Profile")}
                 value={profile?.id || ""}
                 required
                 disabled={pending || !data.profiles.length}

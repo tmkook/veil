@@ -294,7 +294,7 @@ test.skipIf(!process.env.TEST_CHROME)(
         deviceId: connection.status().deviceId,
         deviceName: connection.status().deviceName,
       };
-      expect(() => connection.connect("ws://example.org/?key=a")).toThrow();
+      expect(() => connection.connect("http://example.org/?key=a")).toThrow();
       expect(() => connection.connect("wss://example.org/")).toThrow();
       connection.connect(url, true);
       await wait(
@@ -390,12 +390,14 @@ test.skipIf(!process.env.TEST_CHROME)(
   20000,
 );
 
-test("远程控制地址明文返回并在断开与重启后持久化保留", () => {
+test("远程控制地址支持非回环 ws 协议，明文返回并在断开与重启后持久化保留", () => {
   const dir = mkdtempSync(join(tmpdir(), "remote-persist-"));
   const runtime = new Runtime(new Profiles(dir), true);
-  const url = "ws://" + "127.0.0.1:4321/ws?key=plain-secret-123";
+  const url = "ws://127.0.0.2:4321/ws?key=plain-secret-123";
   let connection = new RemoteConnection(runtime);
   try {
+    expect(() => connection.connect("http://example.org/?key=a")).toThrow();
+    expect(() => connection.connect("ws://example.org/")).toThrow();
     connection.connect(url, false);
     expect(connection.status().address).toBe(url);
     expect(connection.status().auto).toBe(false);

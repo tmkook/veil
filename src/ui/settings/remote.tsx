@@ -8,7 +8,7 @@ export function RemoteSettings({ t }: { t: Translate }) {
   const [remote, setRemote] = useState({
     capabilities: [] as readonly string[],
     state: "offline",
-    configured: false,
+    address: null as string | null,
     auto: false,
     deviceId: "",
     deviceIdSource: "",
@@ -20,7 +20,8 @@ export function RemoteSettings({ t }: { t: Translate }) {
     lastError: "",
   });
   const [draft, setDraft] = useState<string | null>(null);
-  const [address, setAddress] = useState("");
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
+  const address = addressDraft ?? remote.address ?? "";
   useEffect(() => localStorage.removeItem("remoteAddress"), []);
   const [remoteError, setRemoteError] = useState(false);
   const [pendingRemote, setPendingRemote] = useState(false);
@@ -35,8 +36,12 @@ export function RemoteSettings({ t }: { t: Translate }) {
   };
 
   usePoll<typeof remote>(
-    pendingRemote ? null : "/remote",
-    (next) => setRemote(next),
+    pendingRemote
+      ? null
+      : remote.address === null
+        ? "/remote/settings"
+        : "/remote",
+    (next) => setRemote((old) => ({ ...old, ...next })),
     () => setRemote((old) => ({ ...old, state: "unavailable", pingMs: null })),
   );
   const editedName = draft?.trim();
@@ -49,8 +54,8 @@ export function RemoteSettings({ t }: { t: Translate }) {
       if (
         !confirm(
           t(
-            "连接后将发送设备名称和设备 ID。允许此服务器查看、创建、修改、打开、关闭和删除窗口，并运行已授权脚本？删除窗口会清除该窗口的本地登录数据。",
-            "Connecting shares the device name and ID. Allow this server to view, create, edit, open, close and delete profiles and run approved scripts? Deleting a profile also removes its local session data.",
+            "连接后将发送设备名称和设备 ID。允许此服务器查看、创建、修改、打开、关闭和删除窗口，为新窗口设置启动网址和代理，并运行已授权脚本？删除窗口会清除该窗口的本地登录数据。",
+            "Connecting shares the device name and ID. Allow this server to view, create, edit, open, close and delete profiles, configure start URLs and proxies for new profiles and run approved scripts? Deleting a profile also removes its local session data.",
           ),
         )
       )
@@ -60,14 +65,15 @@ export function RemoteSettings({ t }: { t: Translate }) {
     try {
       const response = await postJson("/remote", {
         action,
-        address: action === "rename" ? undefined : address,
+        address: action === "rename" ? undefined : (addressDraft ?? ""),
         auto,
         deviceName,
       });
       if (!response.ok) throw Error();
       const next = (await response.json()) as typeof remote;
-      setRemote(next);
-      if (action !== "rename") setAddress("");
+      setRemote((old) => ({ ...old, ...next }));
+      if (action === "connect" || (action === "auto" && auto))
+        setAddressDraft(null);
       if (action !== "disconnect") setDraft(null);
       setRemoteError(false);
     } catch {
@@ -151,16 +157,12 @@ export function RemoteSettings({ t }: { t: Translate }) {
             type="text"
             autoComplete="off"
             name="remote-url"
-            placeholder={
-              remote.configured
-                ? t("已保存，留空复用", "Saved, leave blank to reuse")
-                : "wss://example.com/ws?key=xxx"
-            }
-            disabled={connected || pendingRemote}
+            placeholder="wss://example.com/ws?key=xxx"
+            readOnly={connected || pendingRemote}
             value={address}
             onInput={(e) => {
               const val = (e.currentTarget as HTMLInputElement).value;
-              setAddress(val);
+              setAddressDraft(val);
               setRemoteError(false);
             }}
           />
@@ -169,8 +171,7 @@ export function RemoteSettings({ t }: { t: Translate }) {
             class="btn primary"
             disabled={
               pendingRemote ||
-              (!connected &&
-                (!remote.deviceId || (!address.trim() && !remote.configured)))
+              (!connected && (!remote.deviceId || !address.trim()))
             }
             onClick={() => remoteAction(connected ? "disconnect" : "connect")}
           >
@@ -188,7 +189,7 @@ export function RemoteSettings({ t }: { t: Translate }) {
           disabled={
             pendingRemote ||
             !remote.deviceId ||
-            (!address.trim() && !remote.configured && !remote.auto)
+            (!address.trim() && !remote.auto)
           }
           onClick={(e) => {
             e.preventDefault();

@@ -1,17 +1,13 @@
 /** @jsxImportSource hono/jsx/dom */
 import { useLastUsed } from "./last-used";
 import { useState } from "hono/jsx/dom";
-import { Monitor, Smartphone, X, Plus, Search } from "lucide";
+import { X, Plus, Search } from "lucide";
 import { icon } from "../components/icon";
 import { textInput } from "../components/text-input";
 import type { Translate } from "../types";
 import type { Snapshot } from "@/shared/contracts";
-import {
-  categoryOf,
-  deviceCategories,
-  modelLabel,
-  type Device,
-} from "@/devices/catalog";
+import { deviceCategories, modelLabel, type Device } from "@/devices/catalog";
+import { deviceIcon } from "./basics";
 type Profile = Snapshot["profiles"][number];
 const modelNames = new Map(
   deviceCategories.flatMap((group) =>
@@ -136,12 +132,7 @@ export function ProfileList({
               onClick={() => select(p.id)}
             >
               <span class="deviceGlyph">
-                {icon(
-                  categoryOf(p.device as Device) === "Desktop"
-                    ? Monitor
-                    : Smartphone,
-                  17,
-                )}
+                {icon(deviceIcon(p.device as Device), 17)}
               </span>
               <span class="rowText">
                 <span class="rowName">{p.name}</span>

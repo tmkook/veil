@@ -177,21 +177,6 @@ export function EngineSettings({
                       : t("更新内核", "Update")}
                   </button>
                 )}
-                {e.ready && (
-                  <button
-                    class="btn"
-                    data-variant="outline"
-                    disabled={!!trialBusy || !!pending}
-                    onClick={() => manageEngine("trial", e.id)}
-                  >
-                    {icon(Play, 14)}
-                    {trialBusy === e.id
-                      ? t("启动中", "Starting")
-                      : e.running
-                        ? t("显示窗口", "Show window")
-                        : t("运行", "Run")}
-                  </button>
-                )}
                 {e.ready && engines.preferred !== e.id && (
                   <button
                     class="btn"
@@ -222,6 +207,21 @@ export function EngineSettings({
                     {activeJob
                       ? activeJob.progress + "%"
                       : t("下载", "Download")}
+                  </button>
+                )}
+                {e.ready && (
+                  <button
+                    class="btn"
+                    data-variant="outline"
+                    disabled={!!trialBusy || !!pending}
+                    onClick={() => manageEngine("trial", e.id)}
+                  >
+                    {icon(Play, 14)}
+                    {trialBusy === e.id
+                      ? t("启动中", "Starting")
+                      : e.running
+                        ? t("显示窗口", "Show window")
+                        : t("运行", "Run")}
                   </button>
                 )}
               </div>

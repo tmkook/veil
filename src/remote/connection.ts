@@ -18,11 +18,8 @@ import { customDeviceName, localDevice, deviceId } from "./device";
 type State = "offline" | "connecting" | "online" | "retrying" | "failed";
 function endpoint(raw: string) {
   const url = new URL(raw);
-  const loopback =
-    url.protocol === "ws:" &&
-    ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   if (
-    (url.protocol !== "wss:" && !loopback) ||
+    (url.protocol !== "wss:" && url.protocol !== "ws:") ||
     url.username ||
     url.password ||
     url.hash ||

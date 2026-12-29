@@ -5,7 +5,14 @@ import { displayFields } from "@/devices/templates";
 import { textInput } from "../components/text-input";
 import type { Snapshot } from "@/shared/contracts";
 import { icon } from "../components/icon";
-import { Shuffle, Monitor, Smartphone, Fingerprint } from "lucide";
+import {
+  Shuffle,
+  Monitor,
+  Laptop,
+  Smartphone,
+  Tablet,
+  Fingerprint,
+} from "lucide";
 import {
   categoryFor,
   deviceCategories,
@@ -23,6 +30,16 @@ type Basics = Fields & {
   setModel: (device: Device, id?: string) => void;
   randomize: () => void;
 };
+
+export function deviceIcon(device: Device) {
+  return device === "Windows"
+    ? Monitor
+    : device === "MacBook"
+      ? Laptop
+      : device === "Tablet"
+        ? Tablet
+        : Smartphone;
+}
 
 export function ProfileBasics({
   nativeAgent,
@@ -163,27 +180,22 @@ export function ProfileBasics({
         </div>
 
         <div class="deviceRow">
-          <div>
+          <div class="deviceTypePick">
             <div id="deviceTypeLabel">{t("设备类型", "Device type")}</div>
             <div class="devices" role="group" aria-labelledby="deviceTypeLabel">
               {deviceCategories.map((group) => {
-                const desktop = group.category === "Desktop";
-                const active = category === group.category;
+                const active = device === group.device;
                 return (
                   <button
-                    key={group.category}
+                    key={group.device}
                     type="button"
                     aria-pressed={active ? "true" : "false"}
                     onClick={() => {
                       if (!active) setModel(group.defaultDevice);
                     }}
                   >
-                    {icon(desktop ? Monitor : Smartphone, 21)}
-                    <span>
-                      {desktop
-                        ? t("桌面设备", "Desktop")
-                        : t("移动设备", "Mobile")}
-                    </span>
+                    {icon(deviceIcon(group.device), 21)}
+                    <span>{group.device}</span>
                   </button>
                 );
               })}
@@ -194,7 +206,7 @@ export function ProfileBasics({
             <select
               class="select"
               name="modelId"
-              key={category}
+              key={device}
               value={customDesktop ? "custom-" + form.device : form.modelId}
               onChange={(e) => {
                 const id = (e.currentTarget as HTMLSelectElement).value;
@@ -212,12 +224,15 @@ export function ProfileBasics({
             >
               {category === "Desktop" && (
                 <optgroup label={t("自定义配置", "Custom")}>
-                  <option value="custom-Windows">
-                    {t("自定义 Windows", "Custom Windows")}
-                  </option>
-                  <option value="custom-MacBook">
-                    {t("自定义 macOS", "Custom macOS")}
-                  </option>
+                  {device === "Windows" ? (
+                    <option value="custom-Windows">
+                      {t("自定义 Windows", "Custom Windows")}
+                    </option>
+                  ) : (
+                    <option value="custom-MacBook">
+                      {t("自定义 macOS", "Custom macOS")}
+                    </option>
+                  )}
                 </optgroup>
               )}
               {!selected && !customDesktop && (

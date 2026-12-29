@@ -575,7 +575,14 @@ export const catalog: Record<Device, Model[]> = {
     android("magic7p", "HONOR", "Magic7 Pro", [1280, 2800], 3, 8),
   ],
 };
-// Categories drive the picker. Keep device keys stable for saved profiles and engines.
+// Categories drive layout/UA defaults; deviceCategories drives the 5-type picker.
+export const deviceTypes = [
+  "Windows",
+  "MacBook",
+  "iPhone",
+  "Android",
+  "Tablet",
+] as const satisfies readonly Device[];
 const categoryByDevice = {
   Windows: "Desktop",
   MacBook: "Desktop",
@@ -587,28 +594,26 @@ export type DeviceCategory = (typeof categoryByDevice)[Device];
 export function categoryOf(device: Device) {
   return categoryByDevice[device];
 }
-export const deviceCategories = (["Desktop", "Mobile"] as const).map(
-  (category) => {
-    const models = (Object.keys(catalog) as Device[])
-      .filter((device) => categoryOf(device) === category)
-      .flatMap((device) =>
-        catalog[device].map((model) => ({ ...model, device })),
-      );
-    const brands = [true, false].flatMap((desktop) => {
-      const items = models.filter((m) => Boolean(m.desktop) === desktop);
-      return [...new Set(items.map((m) => m.brand))].map((brand) => ({
-        desktop,
-        brand,
-        models: items.filter((m) => m.brand === brand),
-      }));
-    });
-    return { category, brands, models, defaultDevice: models[0].device };
-  },
-);
+export const deviceCategories = deviceTypes.map((device) => {
+  const models = catalog[device].map((model) => ({ ...model, device }));
+  const brands = [true, false].flatMap((desktop) => {
+    const items = models.filter((m) => Boolean(m.desktop) === desktop);
+    return [...new Set(items.map((m) => m.brand))].map((brand) => ({
+      desktop,
+      brand,
+      models: items.filter((m) => m.brand === brand),
+    }));
+  });
+  return {
+    device,
+    category: categoryOf(device),
+    brands,
+    models,
+    defaultDevice: device,
+  };
+});
 export function categoryFor(device: Device) {
-  return deviceCategories.find(
-    (group) => group.category === categoryOf(device),
-  )!;
+  return deviceCategories.find((group) => group.device === device)!;
 }
 export function modelFor(device: Device, id?: string) {
   id ||= device === "iPhone" ? "ip13" : undefined;

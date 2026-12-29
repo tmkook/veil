@@ -111,8 +111,9 @@
       <select id="tag" aria-label="标签"></select
       ><select id="profile" aria-label="窗口"></select
       ><button id="refresh">刷新</button><button id="open">打开</button
-      ><button id="close">关闭</button>
+      ><button id="close">关闭</button><button id="pages">页面与截屏</button>
     </div>
+    <div id="previews" class="row" style="margin-top:12px"></div>
     <div class="row">
       <input id="profileName" aria-label="窗口名称" maxlength="64" placeholder="窗口名称" />
       <input id="profileTag" aria-label="窗口标签" maxlength="64" placeholder="窗口标签" />
@@ -130,6 +131,18 @@
         <option>Tablet</option>
       </select>
       <select id="template" aria-label="新窗口模板" disabled></select>
+    </div>
+    <div class="row">
+      <input id="createName" maxlength="64" placeholder="名称（默认模板名称）" />
+      <input id="createTag" maxlength="64" placeholder="标签（默认当前筛选标签）" />
+      <input id="createNote" maxlength="160" placeholder="备注" />
+    </div>
+    <textarea id="createEntry" rows="2" placeholder="启动网址，每行一个 HTTP 或 HTTPS 地址"></textarea>
+    <div class="row">
+      <input id="createProxy" placeholder="代理，如 socks5://localhost:1080" />
+      <input id="createEngine" placeholder="内核 ID（默认本机首选）" />
+      <input id="createSeed" type="number" min="10000" max="99999" placeholder="种子（默认随机）" />
+      <label><input id="createBlockImages" type="checkbox" /> 不加载图片</label>
       <button id="create" class="primary" disabled>从模板创建</button>
     </div>
   </section>
@@ -157,11 +170,18 @@
       connected = false;
     const requests = new Map();
     function log(obj) {
-      $("log").textContent = (
-        JSON.stringify(obj, null, 2) +
-        "\n" +
-        $("log").textContent
-      ).slice(0, 60000);
+      const text = JSON.stringify(
+        obj,
+        (k, v) =>
+          k === "screenshot" && typeof v === "string" && v.length > 96
+            ? v.slice(0, 48) + "...(" + v.length + " chars)"
+            : v,
+        2,
+      );
+      $("log").textContent = (text + "\n" + $("log").textContent).slice(
+        0,
+        60000,
+      );
     }
     function send(op, args = {}) {
       if (!connected) return log("请先连接工作台");
@@ -208,7 +228,18 @@
     $("profile").onchange = selected;
     $("create").onclick = () => {
       const templateId = $("template").value;
-      if (templateId) send("profile.create", {templateId, tag: $("tag").value});
+      if (!templateId || !$("createSeed").reportValidity()) return;
+      send("profile.create", {
+        templateId,
+        name: $("createName").value.trim() || undefined,
+        tag: $("createTag").value.trim() || $("tag").value,
+        note: $("createNote").value.trim() || undefined,
+        entry: $("createEntry").value.trim() || undefined,
+        proxy: $("createProxy").value.trim() || undefined,
+        engine: $("createEngine").value.trim() || undefined,
+        seed: $("createSeed").valueAsNumber || undefined,
+        blockImages: $("createBlockImages").checked,
+      });
     };
     $("update").onclick = () => {
       const profileId = $("profile").value;
@@ -301,6 +332,25 @@
         params();
       }
       if (["profile.open", "profile.close"].includes(op)) profiles();
+      if (op === "profile.pages") {
+        $("previews").replaceChildren(
+          ...(x.result.pages || []).map((p) => {
+            const box = document.createElement("div");
+            box.style.cssText = "max-width:280px;font-size:12px";
+            const cap = document.createElement("div");
+            cap.textContent = `#${p.index} ${p.title || ""} ${p.url}`;
+            box.append(cap);
+            if (p.screenshot) {
+              const img = document.createElement("img");
+              img.src = `data:${p.mimeType || "image/jpeg"};base64,${p.screenshot}`;
+              img.style.cssText =
+                "width:100%;border-radius:8px;border:1px solid #dedee7;margin-top:4px";
+              box.append(img);
+            }
+            return box;
+          }),
+        );
+      }
     };
     $("copy").onclick = () =>
       navigator.clipboard.writeText($("endpoint").value);
@@ -308,7 +358,7 @@
     $("tag").onchange = profiles;
     $("script").onchange = params;
     $("clear").onclick = () => ($("log").textContent = "");
-    for (const action of ["open", "close", "tasks"])
+    for (const action of ["open", "close", "pages", "tasks"])
       $(action).onclick = () =>
         send(action === "tasks" ? "task.list" : "profile." + action, {
           profileId: $("profile").value,

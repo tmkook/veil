@@ -12,7 +12,7 @@ test.skipIf(!process.env.TEST_CHROME)(
   "远程测试页 → WS 握手 → 选择标签和窗口 → 无头脚本 → 取回结果",
   async () => {
     const root = mkdtempSync(join(tmpdir(), "gru-lab-"));
-    const r = new Runtime(new Profiles(root));
+    const r = new Runtime(new Profiles(root), true);
     const p = r.store.add({
       ...template("Windows"),
       name: "Remote QA",
@@ -56,6 +56,17 @@ return params.keyword + " " + await page.title();`,
         .waitFor();
       expect(r.listTasks()[0].status).toBe("succeeded");
       expect(r.active.size).toBe(0);
+      const ctx = await r.open(p, false);
+      await ctx.pages()[0].goto(lab.url);
+      await page.click("#pages");
+      const previewImg = page.locator("#previews img").first();
+      await previewImg.waitFor();
+      expect(await page.locator("#previews").innerText()).toContain(lab.url);
+      expect(
+        await previewImg.evaluate(
+          (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+        ),
+      ).toBe(true);
     } finally {
       remote.dispose();
       await lab.server.stop(true);

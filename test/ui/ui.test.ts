@@ -93,6 +93,26 @@ test.skipIf(!process.env.TEST_CHROME)(
       expect(
         await page.locator(".diagnostics .preflightBody").isVisible(),
       ).toBe(true);
+      await page.locator(".diagnostics .preflightDetails").waitFor();
+      expect(
+        await page
+          .locator(".diagnostics .preflightRow .preflightSummary")
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .locator(".diagnostics .preflightRow")
+          .getByRole("button", { name: "重新检测", exact: true })
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .locator(".diagnostics .preflightDetails")
+          .getAttribute("open"),
+      ).toBeNull();
+      expect(
+        await page.locator(".diagnostics .preflightList").isVisible(),
+      ).toBe(false);
       expect(await page.locator(".diagnostics [name=details]").count()).toBe(0);
       expect(await page.locator("[name=diagnosticProfile]").isDisabled()).toBe(
         true,
@@ -102,6 +122,13 @@ test.skipIf(!process.env.TEST_CHROME)(
       ).toBe(true);
       const key = platformKey();
       if (key && !process.env.TEST_ENGINES) {
+        await page
+          .locator(".diagnostics .preflightDetails > summary")
+          .filter({ hasText: "完整报告" })
+          .click();
+        expect(
+          await page.locator(".diagnostics .preflightList").isVisible(),
+        ).toBe(true);
         const card = page
           .locator(".diagnostics .preflightCard")
           .filter({ hasText: "浏览器内核" });
@@ -154,7 +181,8 @@ test.skipIf(!process.env.TEST_CHROME)(
         ).match(/[0-9a-f-]{36}/)?.[0];
         expect(deviceId).toBeTruthy();
         await nameInput.fill("测试设备");
-        await page.locator("[name=remote-url]").fill(lab.endpoint);
+        const address = page.locator("[name=remote-url]");
+        await address.fill(lab.endpoint);
         await page.getByRole("switch").click();
         await page
           .locator(".connectionStatus strong")
@@ -180,7 +208,14 @@ test.skipIf(!process.env.TEST_CHROME)(
           .filter({ hasText: autoName + " · " + deviceId })
           .waitFor();
         expect(await page.getByRole("switch").isChecked()).toBe(true);
-        expect(await page.locator("[name=remote-url]").inputValue()).toBe("");
+        expect(await address.inputValue()).toBe(lab.endpoint);
+        await click("通用设置");
+        await page
+          .locator("#settings")
+          .getByRole("button", { name: "远程控制", exact: true })
+          .click();
+        await page.locator("#remote-url-input[readonly]").waitFor();
+        expect(await address.inputValue()).toBe(lab.endpoint);
         expect(
           await page.evaluate(() => localStorage.getItem("remoteAddress")),
         ).toBeNull();
@@ -202,10 +237,23 @@ test.skipIf(!process.env.TEST_CHROME)(
         expect(
           await control.locator('#template option[value="xps9310"]').count(),
         ).toBe(0);
+        await control.fill("#createNote", "远程备注");
+        await control.fill("#createEntry", "https://example.com/");
+        await control.fill("#createProxy", "http://localhost:8080");
+        await control.check("#createBlockImages");
         await control.click("#create");
         await page
           .locator('nav [aria-label="iPhone 13"]')
           .waitFor({ state: "attached", timeout: 5000 });
+        const stored = await page.evaluate(
+          async () => (await (await fetch("/api")).json()).profiles[0],
+        );
+        expect(stored).toMatchObject({
+          note: "远程备注",
+          entries: ["https://example.com/"],
+          proxy: "http://localhost:8080",
+          blockImages: true,
+        });
         await control.fill("#profileName", "Remote update");
         await control.fill("#profileTag", "QA");
         await control.click("#update");
@@ -219,6 +267,15 @@ test.skipIf(!process.env.TEST_CHROME)(
           .waitFor({ state: "detached", timeout: 5000 });
         await click("断开连接");
         await page.getByText("未连接", { exact: true }).waitFor();
+        expect(await address.inputValue()).toBe(lab.endpoint);
+        expect(await address.isEditable()).toBe(true);
+        await address.fill("wss://example.com/edit");
+        await page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/remote") &&
+            response.request().method() === "GET",
+        );
+        expect(await address.inputValue()).toBe("wss://example.com/edit");
         expect(await page.getByRole("switch").isChecked()).toBe(false);
       } finally {
         await control.close();
@@ -271,9 +328,18 @@ test.skipIf(!process.env.TEST_CHROME)(
       await model.selectOption("sl5-13");
       expect(await page.locator("[name=touch]").inputValue()).toBe("1");
       const types = page.locator(".devices button");
-      expect(await types.allTextContents()).toEqual(["桌面设备", "移动设备"]);
+      expect(await types.allTextContents()).toEqual([
+        "Windows",
+        "MacBook",
+        "iPhone",
+        "Android",
+        "Tablet",
+      ]);
+      expect(await model.locator('option[value="pro16-m2"]').count()).toBe(0);
       expect(await model.locator('option[value="ip13"]').count()).toBe(0);
       expect(await model.locator('option[value="mi1"]').count()).toBe(0);
+      await click("MacBook");
+      expect(await model.locator('option[value="xps9310"]').count()).toBe(0);
       await model.selectOption("pro16-m2");
       expect(await page.locator("[name=screenWidth]").inputValue()).toBe(
         "1728",
@@ -282,9 +348,10 @@ test.skipIf(!process.env.TEST_CHROME)(
         "Macintosh; Intel Mac OS X 10_15_7",
       );
       expect(await preview.inputValue()).toContain("Chrome/");
-      await click("移动设备");
+      await click("Android");
       expect(await model.locator('option[value="xps9310"]').count()).toBe(0);
       expect(await model.locator('option[value="pro16-m2"]').count()).toBe(0);
+      expect(await model.locator('option[value="ip13"]').count()).toBe(0);
       await model.selectOption("mi1");
       expect(await page.locator("[name=memory]").inputValue()).toBe("");
       await model.selectOption({ label: "OnePlus 6" });
@@ -374,8 +441,9 @@ test.skipIf(!process.env.TEST_CHROME)(
           .waitFor({ state: "hidden", timeout: 4000 });
         await page.screenshot({ path: "/private/tmp/studio-model.png" });
       }
-      await model.selectOption("ip13");
+      await click("iPhone");
       const width = page.locator("[name=width]");
+      expect(await model.inputValue()).toBe("ip13");
       expect(await width.inputValue()).toBe("390");
       expect(await page.locator("[name=touch]").inputValue()).toBe("1");
 
@@ -389,6 +457,7 @@ test.skipIf(!process.env.TEST_CHROME)(
       expect(first).toContain("CriOS/");
       expect(first).not.toContain("Version/");
       expect(await page.locator(".modelStats").innerText()).toContain("iOS 27");
+      await click("Tablet");
       for (const [id, w, token] of [
         ["ipad-air11", "820", "iPad; CPU OS 27_0"],
         ["mi-pad7", "1068", "Android 15; Xiaomi Pad 7"],
@@ -399,6 +468,7 @@ test.skipIf(!process.env.TEST_CHROME)(
         expect(await preview.inputValue()).toContain(token);
         expect(await page.locator("[name=touch]").inputValue()).toBe("1");
       }
+      await click("iPhone");
       await model.selectOption("ip16");
       expect(await preview.inputValue()).toContain(
         "iPhone; CPU iPhone OS 18_5 like Mac OS X",
@@ -773,8 +843,14 @@ test.skipIf(!process.env.TEST_CHROME)(
       if (process.env.UI_PREVIEW)
         await page.screenshot({ path: "/private/tmp/studio-dark.png" });
       await click("Staging");
-      expect(await types.allTextContents()).toEqual(["Desktop", "Mobile"]);
-      expect(await types.last().getAttribute("aria-pressed")).toBe("true");
+      expect(await types.allTextContents()).toEqual([
+        "Windows",
+        "MacBook",
+        "iPhone",
+        "Android",
+        "Tablet",
+      ]);
+      expect(await types.nth(2).getAttribute("aria-pressed")).toBe("true");
       expect(await model.inputValue()).toBe("ip13");
       expect(await ua.inputValue()).toBe("Studio QA/2");
       expect(await preview.inputValue()).toBe("Studio QA/2");
@@ -806,6 +882,7 @@ test.skipIf(!process.env.TEST_CHROME)(
       expect(await page.locator("[name=screenWidth]").inputValue()).toBe(
         "3440",
       );
+      await click("MacBook");
       await model.selectOption("imac-m4-4");
       expect(await monitor.count()).toBe(0);
       expect(await page.locator(".modelStats").innerText()).toContain(
@@ -832,12 +909,18 @@ test.skipIf(!process.env.TEST_CHROME)(
       expect(await page.locator("[name=screenWidth]").inputValue()).toBe(
         "2560",
       );
+      await click("Windows");
       await model.selectOption("custom-Windows");
-      expect(await width.inputValue()).toBe("1800");
+      expect(await width.inputValue()).toBe("1280");
       await click("Cancel");
       await page.setViewportSize({ width: 390, height: 844 });
       await click("Menu");
       await click("New profile");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
       await click("Cancel");
       expect(
         await page.evaluate(

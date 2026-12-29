@@ -11,6 +11,20 @@ import { runPlaywright } from "@/automation/runner";
 export type TaskStatus =
   "queued" | "running" | "succeeded" | "warning" | "failed" | "cancelled";
 export type TaskOp = "open" | "close" | "inspect" | "script.run";
+export type CapturePagesOptions = {
+  pageIndex?: number;
+  screenshot?: boolean;
+  type?: "jpeg" | "png";
+  quality?: number;
+  fullPage?: boolean;
+};
+export type CapturedPage = {
+  index: number;
+  url: string;
+  title: string;
+  mimeType?: "image/jpeg" | "image/png";
+  screenshot?: string;
+};
 // A symbol keeps controller identity out of JSON, including local UI snapshots.
 export const ownerKey = Symbol("task owner");
 type TaskSource =
@@ -296,6 +310,66 @@ export class Runtime {
   }
   open(p: Profile, startup = true) {
     return this.sessions.open(p, startup);
+  }
+  async capturePages(id: string, opts: CapturePagesOptions = {}) {
+    if (!this.store.rows.has(id)) throw Error("profile-missing");
+    const {
+      pageIndex,
+      screenshot = true,
+      type = "jpeg",
+      quality = 80,
+      fullPage = false,
+    } = opts;
+    const ctx = this.active.get(id);
+    if (!ctx) {
+      if (pageIndex !== undefined) throw Error("page-not-found");
+      return { id, open: false, totalPages: 0, pages: [] as CapturedPage[] };
+    }
+    const live = ctx.pages().filter((page) => !page.isClosed());
+    const totalPages = live.length;
+    if (pageIndex !== undefined && (pageIndex < 0 || pageIndex >= totalPages))
+      throw Error("page-not-found");
+    const targets =
+      pageIndex !== undefined
+        ? [{ index: pageIndex, page: live[pageIndex] }]
+        : live.map((page, index) => ({ index, page }));
+    const mimeType = type === "png" ? "image/png" : "image/jpeg";
+    const pages: CapturedPage[] = [];
+    for (const { index, page } of targets) {
+      if (page.isClosed()) {
+        if (pageIndex !== undefined) throw Error("page-not-found");
+        continue;
+      }
+      const url = page.url();
+      const title = await page.title().catch(() => "");
+      if (!screenshot) {
+        pages.push({ index, url, title });
+        continue;
+      }
+      try {
+        const buf = await page.screenshot({
+          type,
+          ...(type === "jpeg" ? { quality } : {}),
+          fullPage,
+          animations: "disabled",
+          timeout: 10_000,
+        });
+        pages.push({
+          index,
+          url,
+          title,
+          mimeType,
+          screenshot: Buffer.from(buf).toString("base64"),
+        });
+      } catch {
+        if (page.isClosed()) {
+          if (pageIndex !== undefined) throw Error("page-not-found");
+          continue;
+        }
+        throw Error("screenshot-failed");
+      }
+    }
+    return { id, open: true, totalPages, pages };
   }
   private async openProfile(id: string) {
     const p = this.store.rows.get(id);

@@ -6,6 +6,7 @@ export function registerRemote(
   { remote, remoteSummary }: AppContext,
 ) {
   app.get("/remote", (c) => c.json(remoteSummary()));
+  app.get("/remote/settings", (c) => c.json(remote.status()));
   app.post("/remote", async (c) => {
     try {
       const {
@@ -27,7 +28,11 @@ export function registerRemote(
       else if (action === "auto" && typeof auto === "boolean")
         remote.setAuto(auto, address, deviceName);
       else throw Error();
-      return c.json(remoteSummary());
+      return c.json(
+        action === "connect" || action === "auto"
+          ? remote.status()
+          : remoteSummary(),
+      );
     } catch {
       return c.json({ error: "remote-url" }, 400);
     }

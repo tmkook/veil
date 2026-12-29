@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "hono/jsx/dom";
+import { useLayoutEffect, useRef } from "hono/jsx/dom";
 
 // Keep one request in flight per resource, even when a response is slow.
 export function usePoll<T>(
@@ -8,7 +8,8 @@ export function usePoll<T>(
 ) {
   const callbacks = useRef({ receive, unavailable });
   callbacks.current = { receive, unavailable };
-  useEffect(() => {
+  // Cancel synchronously when switching panels, before a late response can render.
+  useLayoutEffect(() => {
     if (!url) return;
     const controller = new AbortController();
     const { signal } = controller;

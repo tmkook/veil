@@ -281,9 +281,17 @@ test("仅按内置模板创建，名称和标签局部更新，活动或排队�
     for (const other of [
       { name: " " },
       { tag: "x".repeat(65) },
-      { engine: "chrome" },
-      { proxy: "" },
-      { seed: 12345 },
+      { engine: "unknown-engine" },
+      { proxy: "http://user:password@localhost:8080" },
+      { proxy: 42 },
+      { seed: p.seed },
+      { seed: 9999 },
+      { seed: "12345" },
+      { entry: "https://example.com/\nfile:///local" },
+      { entry: [] },
+      { note: "x".repeat(161) },
+      { blockImages: "1" },
+      { width: "123" },
       { device: "Windows" },
       { params: {} },
     ])
@@ -291,6 +299,31 @@ test("仅按内置模板创建，名称和标签局部更新，活动或排队�
         cmd("profile.create", { templateId: "ip13", ...other }),
       ).toThrow("invalid_request");
     expect(r.store.rows.size).toBe(1);
+    const seed = p.seed === 12345 ? 12346 : 12345;
+    const custom = cmd("profile.create", {
+      templateId: "ip13",
+      name: "Mobile",
+      tag: "QA",
+      seed,
+      note: "  备注  ",
+      entry: "https://example.com\nhttps://example.org/path",
+      proxy: "socks5://localhost:1080",
+      blockImages: true,
+      engine: r.engines.preferred,
+    });
+    expect(new Profiles(r.store.root).rows.get(custom.id)).toMatchObject({
+      name: "Mobile",
+      tag: "QA",
+      seed,
+      modelId: "ip13",
+      note: "备注",
+      entries: ["https://example.com/", "https://example.org/path"],
+      proxy: "socks5://localhost:1080",
+      blockImages: true,
+      engine: r.engines.preferred,
+    });
+    for (const key of ["entry", "entries", "proxy", "note", "seed"])
+      expect(custom).not.toHaveProperty(key);
     const created = cmd("profile.create", { templateId: "ip13" });
     expect(created).toMatchObject({
       name: "iPhone 13",
@@ -340,6 +373,137 @@ test("仅按内置模板创建，名称和标签局部更新，活动或排队�
       "profile_not_found",
     );
   } finally {
+    await clean();
+  }
+});
+
+test("获取窗口所有打开页面的 URL、标题与截屏，支持指定标签页与格式参数", async () => {
+  const { r, p, clean } = fixture();
+  const cmd = (op: string, fields: object = {}) =>
+    dispatch(r, { op, ...fields }) as any;
+  try {
+    expect(cmd("hello").capabilities).toContain("profile.pages");
+    expect(await cmd("profile.pages", { profileId: p.id })).toEqual({
+      id: p.id,
+      open: false,
+      totalPages: 0,
+      pages: [],
+    });
+    await expect(
+      cmd("profile.pages", { profileId: p.id, pageIndex: 0 }),
+    ).rejects.toThrow("page-not-found");
+
+    const calls: any[] = [];
+    const makePage = (url: string, title: string, closed = false) => ({
+      isClosed: () => closed,
+      url: () => url,
+      title: async () => title,
+      screenshot: async (opts: any) => {
+        calls.push({ url, opts });
+        return Buffer.from("img:" + url + ":" + opts.type);
+      },
+    });
+    r.active.set(p.id, {
+      pages: () => [
+        makePage("https://a.example/login", "登录页"),
+        makePage("https://closed.example/", "已关闭", true),
+        makePage("https://b.example/orders", "订单列表"),
+      ],
+    } as any);
+
+    const all = await cmd("profile.pages", { profileId: p.id });
+    expect(all).toEqual({
+      id: p.id,
+      open: true,
+      totalPages: 2,
+      pages: [
+        {
+          index: 0,
+          url: "https://a.example/login",
+          title: "登录页",
+          mimeType: "image/jpeg",
+          screenshot: Buffer.from("img:https://a.example/login:jpeg").toString(
+            "base64",
+          ),
+        },
+        {
+          index: 1,
+          url: "https://b.example/orders",
+          title: "订单列表",
+          mimeType: "image/jpeg",
+          screenshot: Buffer.from("img:https://b.example/orders:jpeg").toString(
+            "base64",
+          ),
+        },
+      ],
+    });
+    expect(calls[0].opts).toMatchObject({
+      type: "jpeg",
+      quality: 80,
+      fullPage: false,
+      animations: "disabled",
+    });
+
+    const single = await cmd("profile.pages", {
+      profileId: p.id,
+      pageIndex: 1,
+      type: "png",
+      fullPage: true,
+    });
+    expect(single).toEqual({
+      id: p.id,
+      open: true,
+      totalPages: 2,
+      pages: [
+        {
+          index: 1,
+          url: "https://b.example/orders",
+          title: "订单列表",
+          mimeType: "image/png",
+          screenshot: Buffer.from("img:https://b.example/orders:png").toString(
+            "base64",
+          ),
+        },
+      ],
+    });
+
+    calls.length = 0;
+    const urlsOnly = await cmd("profile.pages", {
+      profileId: p.id,
+      screenshot: false,
+    });
+    expect(urlsOnly).toEqual({
+      id: p.id,
+      open: true,
+      totalPages: 2,
+      pages: [
+        { index: 0, url: "https://a.example/login", title: "登录页" },
+        { index: 1, url: "https://b.example/orders", title: "订单列表" },
+      ],
+    });
+    expect(calls).toHaveLength(0);
+
+    await expect(
+      cmd("profile.pages", { profileId: p.id, pageIndex: 2 }),
+    ).rejects.toThrow("page-not-found");
+    expect(() => cmd("profile.pages", { profileId: "missing" })).toThrow(
+      "profile_not_found",
+    );
+    for (const bad of [
+      {},
+      { profileId: p.id, pageIndex: -1 },
+      { profileId: p.id, pageIndex: 1.5 },
+      { profileId: p.id, type: "webp" },
+      { profileId: p.id, type: "png", quality: 80 },
+      { profileId: p.id, quality: 0 },
+      { profileId: p.id, quality: 101 },
+      { profileId: p.id, screenshot: "no" },
+      { profileId: p.id, extra: true },
+    ]) {
+      expect(() => cmd("profile.pages", bad)).toThrow("invalid_request");
+    }
+  } finally {
+    r.active.delete(p.id);
     await clean();
   }
 });

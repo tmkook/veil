@@ -16,9 +16,27 @@ const templates = deviceCategories.flatMap(({ models }) =>
     .map((m) => ({ id: m.id, device: m.device, name: modelLabel(m) })),
 );
 const profileFields = {
-  "profile.create": ["templateId", "name", "tag"],
+  "profile.create": [
+    "templateId",
+    "name",
+    "tag",
+    "note",
+    "entry",
+    "proxy",
+    "blockImages",
+    "engine",
+    "seed",
+  ],
   "profile.update": ["profileId", "name", "tag"],
   "profile.remove": ["profileId"],
+  "profile.pages": [
+    "profileId",
+    "pageIndex",
+    "screenshot",
+    "type",
+    "quality",
+    "fullPage",
+  ],
 };
 function validateProfileFields(cmd: Command, op: keyof typeof profileFields) {
   const allowed = ["op", "requestId", ...profileFields[op]];
@@ -27,6 +45,16 @@ function validateProfileFields(cmd: Command, op: keyof typeof profileFields) {
   if (
     cmd.name !== undefined &&
     (!cmd.name.trim() || cmd.name.trim().length > 64)
+  )
+    fail("invalid_request");
+  if (
+    op === "profile.create" &&
+    ([cmd.note, cmd.entry, cmd.proxy, cmd.engine].some(
+      (value) => value !== undefined && typeof value !== "string",
+    ) ||
+      (cmd.note?.trim().length ?? 0) > 160 ||
+      (cmd.blockImages !== undefined && typeof cmd.blockImages !== "boolean") ||
+      (cmd.seed !== undefined && !Number.isInteger(cmd.seed)))
   )
     fail("invalid_request");
   if (cmd.tag !== undefined && cmd.tag.trim().length > 64)
@@ -85,7 +113,7 @@ export function dispatch(
   switch (cmd.op) {
     case "hello":
       return {
-        protocolVersion: "1.3",
+        protocolVersion: "1.4",
         capabilities: REMOTE_CAPABILITIES,
       };
     case "template.list":
@@ -101,6 +129,32 @@ export function dispatch(
       ].sort();
     case "profile.get":
       return summary(runtime.store.rows.get(id) ?? fail("profile_not_found"));
+    case "profile.pages": {
+      validateProfileFields(cmd, cmd.op);
+      if (
+        !id ||
+        (cmd.pageIndex !== undefined &&
+          (!Number.isInteger(cmd.pageIndex) || cmd.pageIndex < 0)) ||
+        [cmd.screenshot, cmd.fullPage].some(
+          (v) => v !== undefined && typeof v !== "boolean",
+        ) ||
+        (cmd.type !== undefined && cmd.type !== "jpeg" && cmd.type !== "png") ||
+        (cmd.quality !== undefined &&
+          (cmd.type === "png" ||
+            !Number.isInteger(cmd.quality) ||
+            cmd.quality < 1 ||
+            cmd.quality > 100))
+      )
+        fail("invalid_request");
+      if (!runtime.store.rows.has(id)) fail("profile_not_found");
+      return runtime.capturePages(id, {
+        pageIndex: cmd.pageIndex,
+        screenshot: cmd.screenshot,
+        type: cmd.type,
+        quality: cmd.quality,
+        fullPage: cmd.fullPage,
+      });
+    }
     case "profile.list":
       return [...runtime.store.rows.values()]
         .filter((p) => cmd.tag === undefined || p.tag === cmd.tag)
@@ -111,15 +165,34 @@ export function dispatch(
       const preset =
         templates.find((m) => m.id === cmd.templateId) ??
         fail("template_not_found");
-      const engine = runtime.engines.preferred;
+      const { entries, preferred } = runtime.engines.list();
+      const engine = cmd.engine ?? preferred;
+      if (cmd.engine !== undefined && !entries.some((e) => e.id === engine))
+        fail("invalid_request");
       if (!engine) fail("engine_missing");
-      const profile = runtime.store.add({
-        ...template(preset.device, preset.id),
-        engine,
-        name: cmd.name?.trim() ?? preset.name,
-        tag: cmd.tag?.trim() ?? "",
-      });
-      return summary(profile);
+      try {
+        const profile = runtime.store.add({
+          ...template(preset.device, preset.id),
+          engine,
+          name: cmd.name?.trim() ?? preset.name,
+          tag: cmd.tag?.trim() ?? "",
+          note: cmd.note ?? "",
+          entry: cmd.entry ?? "",
+          proxy: cmd.proxy ?? "",
+          blockImages: cmd.blockImages ? "1" : "",
+          seed: cmd.seed?.toString() ?? "",
+        });
+        return summary(profile);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          /^(entry-\d+|proxy-invalid|seed-invalid|seed-used)$/.test(
+            error.message,
+          )
+        )
+          fail("invalid_request");
+        throw error;
+      }
     }
     case "profile.update":
     case "profile.remove": {

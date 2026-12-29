@@ -341,8 +341,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
     settingsItem.target = self
     trayMenu.addItem(settingsItem)
     trayMenu.addItem(.separator())
-    trayMenu.addItem(
-      withTitle: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    let quitItem = NSMenuItem(
+      title: "退出", action: #selector(menuQuit), keyEquivalent: "")
+    quitItem.target = self
+    trayMenu.addItem(quitItem)
     item.menu = trayMenu
     statusItem = item
   }
@@ -361,6 +363,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDeleg
   @objc func menuOpenSettings() { dispatchMenuAction("open-settings", showWindow: true) }
   @objc func menuNewProfile() { dispatchMenuAction("new-profile", showWindow: true) }
   @objc func menuCloseAll() { dispatchMenuAction("close-all", showWindow: false) }
+  @objc func menuQuit() { NSApp.terminate(nil) }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     if smoke { return true }
     sender.orderOut(nil)

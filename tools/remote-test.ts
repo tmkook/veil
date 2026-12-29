@@ -36,7 +36,7 @@ export function startLab(port = 4322) {
             "Content-Type": "text/html;charset=utf-8",
             "Cache-Control": "no-store",
             "Content-Security-Policy":
-              "default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'self' ws://127.0.0.1:" +
+              "default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;connect-src 'self' ws://127.0.0.1:" +
               s.port +
               ";frame-ancestors 'none'",
           },

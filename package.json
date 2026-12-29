@@ -8,16 +8,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "release": "bun tools/release.ts",
-    "version:bump": "bun tools/version.ts",
-    "release:mac": "bash macos/release.sh",
-    "build:mac": "bash macos/build.sh",
-    "remote:test": "bun tools/remote-test.ts",
-    "build:win": "bun tools/windows.ts",
-    "start": "bun src/main.ts",
     "dev": "bun --watch src/main.ts",
-    "clean": "bun -e \"require('node:fs').rmSync('dist', { recursive: true, force: true, maxRetries: 3 })\"",
-    "check": "tsc --noEmit && bun test"
+    "start": "bun src/main.ts",
+    "check": "tsc --noEmit && bun test",
+    "remote": "bun tools/remote-test.ts",
+    "build": "bun tools/build.ts",
+    "clean": "bun tools/build.ts --clean",
+    "release": "bun tools/release.ts"
   },
   "dependencies": {
     "basecoat-css": "1.5.2",

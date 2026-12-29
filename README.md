@@ -41,7 +41,19 @@ bun run start
 
 打开 http://127.0.0.1:4321 。源码模式默认将数据保存在 `.data/`，可用 `PROFILE_ROOT` 和 `PORT` 修改目录和端口。
 
-在 Apple Silicon Mac 上安装 Xcode 后执行 `bun run build:mac`，在 Windows x64 上执行 `bun run build:win`。产物位于 `dist/`。第三方依赖和内核遵循各自许可证。
+### 常用命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `bun run dev` | 开发模式，监听源码变化并重启 |
+| `bun run start` | 启动本地服务 |
+| `bun run check` | 类型检查与自动化测试 |
+| `bun run remote` | 启动远程控制测试台 |
+| `bun run build` | 按当前系统构建到 `dist/` |
+| `bun run clean` | 清空 `dist/`，保留 `.data/` |
+| `bun run release` | 递增版本、检查、提交版本文件并推送到 GitHub，触发[正式发布](CONTRIBUTING.md#维护者发布流程) |
+
+本地构建支持 Apple Silicon Mac（需安装 Xcode）和 Windows x64。macOS 生成应用和 ZIP，Windows 生成便携目录。GitHub Actions 在发布时打包 Windows 安装程序。第三方依赖和内核遵循各自许可证。
 
 ## 自动化脚本规范
 
@@ -109,7 +121,7 @@ return {
 
 ## 远程控制协议 1.3
 
-Veil 主动连接配置的 WebSocket 服务。生产环境使用 `wss://`，本机回环地址可用 `ws://`。地址需包含非空授权查询参数。服务端负责验证授权。运行 `bun run remote:test` 可以打开本地控制台，将生成的地址填入 Veil 的远程控制设置。
+Veil 主动连接配置的 WebSocket 服务。生产环境使用 `wss://`，本机回环地址可用 `ws://`。地址需包含非空授权查询参数。服务端负责验证授权。运行 `bun run remote` 可以打开本地控制台，将生成的地址填入 Veil 的远程控制设置。
 
 ### 设备识别
 

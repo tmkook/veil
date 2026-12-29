@@ -16,8 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bunx tsc --noEmit
-      - run: bun test
+      - run: bun run check
 
   windows:
     name: Windows installer smoke test
@@ -29,7 +28,7 @@ jobs:
       - name: Stage Windows application
         env:
           VEIL_WIN_OUT: dist/Veil
-        run: bun run build:win
+        run: bun run build
       - name: Build, install, smoke test and uninstall
         shell: pwsh
         run: |

@@ -47,11 +47,13 @@ macOS 在 `Veil.app/Contents/Resources/studio/licenses/` 查看，Windows 在安
 bun run release
 ```
 
-命令检查工作区、远端 main 和标签，自动递增版本，运行 `bun run check`，只提交 `package.json`，创建带注释的版本标签，再原子推送 main 和标签。无需先运行 `version:bump`。版本末两位逢十进一，例如 `0.0.9 → 0.1.0`、`0.9.9 → 1.0.0`。
+命令检查工作区、远端 main 和标签，自动递增版本，运行 `bun run check`，只提交 `package.json`，创建带注释的版本标签，再原子推送 main 和标签。无需手动改版本。版本末两位逢十进一，例如 `0.0.9 → 0.1.0`、`0.9.9 → 1.0.0`。
 
 本地检查失败会恢复原版本。若版本提交已创建但推送失败，修复网络或权限后可直接重跑同一命令，保留该版本提交作为 HEAD。若标签已经推送，构建失败请在 GitHub Actions 重跑失败的任务，避免再次递增版本。
 
 3. 在 Actions → Release 查看结果。标签和版本必须一致。检查通过后分别构建 macOS arm64 与 Windows x64，使用包内 Bun 检查首页、API、版本与静态资源，校验两份产物后创建 GitHub Release。只上传包含 Veil.app 的 ZIP 和 Veil-Setup.exe，SHA-256 写入发布说明。仅发布任务拥有仓库内容写权限。临时失败可重新运行任务，已公开的版本请用新版本修复。
+
+仅调试时可用 `bun tools/version.ts` 单独递增版本，或用 `bash macos/release.sh` 在本机测试签名。两者都不会推送。正式发布前请避免额外递增版本。
 
 ## 自动升级与签名
 

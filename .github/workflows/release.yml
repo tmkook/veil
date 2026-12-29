@@ -67,7 +67,7 @@ jobs:
         env:
           GRU_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
         run: |
-          bash macos/build.sh
+          bun run build
           mkdir -p release-assets
           cp dist/Veil-arm64.zip "release-assets/Veil-${RELEASE_TAG}-arm64.zip"
       - run: bun tools/smoke.ts dist/Veil.app/Contents/Resources/studio
@@ -97,7 +97,7 @@ jobs:
       - name: Stage Windows application
         env:
           VEIL_WIN_OUT: dist/Veil
-        run: bun run build:win
+        run: bun run build
       - name: Build, install and uninstall Windows setup
         run: ./windows/installer.ps1 -Package dist/Veil
       - uses: actions/upload-artifact@v4

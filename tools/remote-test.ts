@@ -5,6 +5,7 @@ export function startLab(port = 4322) {
   type Peer = ServerWebSocket<{ agent: boolean }>;
   const consoles = new Set<Peer>();
   let app: Peer | undefined;
+  let identity = "";
   function broadcast(data: string) {
     for (const c of consoles) c.send(data);
   }
@@ -51,16 +52,26 @@ export function startLab(port = 4322) {
         } else {
           consoles.add(ws);
           ws.send(JSON.stringify({ connected: !!app }));
+          if (identity) ws.send(identity);
         }
       },
       message(ws, data) {
-        if (ws === app) broadcast(String(data));
-        else if (consoles.has(ws) && app) app.send(String(data));
+        if (ws === app) {
+          const message = String(data);
+          try {
+            if (JSON.parse(message)?.event === "device.info")
+              identity = message;
+          } catch {
+            return;
+          }
+          broadcast(message);
+        } else if (consoles.has(ws) && app) app.send(String(data));
       },
       close(ws) {
         consoles.delete(ws);
         if (ws === app) {
           app = undefined;
+          identity = "";
           broadcast('{"connected":false}');
         }
       },

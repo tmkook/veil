@@ -84,8 +84,14 @@ test("WebSocket 回执顺序、重连幂等、任务归属和参数预检", asyn
     const ack = await ask("one", submit);
     const taskId = ack.result.taskId;
     await until(() => messages.some((x) => x.task?.status === "succeeded"));
-    expect(messages[0]).toEqual(ack);
-    expect(messages.slice(1).map((x) => x.task.status)).toEqual([
+    const identity = {
+      event: "device.info",
+      deviceName: rc.status().deviceName,
+      deviceId: rc.status().deviceId,
+    };
+    expect(messages[0]).toEqual(identity);
+    expect(messages[1]).toEqual(ack);
+    expect(messages.slice(2).map((x) => x.task.status)).toEqual([
       "queued",
       "running",
       "succeeded",
@@ -93,8 +99,13 @@ test("WebSocket 回执顺序、重连幂等、任务归属和参数预检", asyn
     expect(messages.every((m) => !m.task || m.task.requestId === "one")).toBe(
       true,
     );
+    const start = messages.length;
+    rc.setDeviceName("  远控一号  ");
+    await until(() => messages.length > start);
+    expect(messages[start]).toEqual({ ...identity, deviceName: "远控一号" });
     drop!();
-    await until(() => connected === 2);
+    await until(() => connected === 2 && messages.length > start + 1);
+    expect(messages[start + 1]).toEqual(messages[start]);
     const replay = await ask("one", {
       profileId: p.id,
       taskOp: "profile.close",
@@ -151,7 +162,11 @@ return 1;`,
     const old = await ask("slow", { ...submit, taskOp: "profile.open" });
     const queued = await ask("queued", submit);
     rc.connect(url + "B");
-    await until(() => connected === 3);
+    await until(
+      () =>
+        connected === 3 &&
+        messages.filter((x) => x.event === "device.info").length === 4,
+    );
     messages.length = 0;
     expect((await ask("get", { op: "task.get", taskId })).error.code).toBe(
       "task_not_found",

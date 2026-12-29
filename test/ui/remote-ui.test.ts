@@ -90,8 +90,12 @@ return await page.title();`,
       const original = await r.open(p);
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);
-      await page.goto(lab.url);
       remote.connect(lab.endpoint);
+      await page.goto(lab.url);
+      await page
+        .locator("#identity")
+        .filter({ hasText: remote.status().deviceId })
+        .waitFor();
       await page
         .locator("#script option")
         .first()

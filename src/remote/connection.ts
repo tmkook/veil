@@ -14,6 +14,7 @@ import {
   REMOTE_CAPABILITIES,
 } from "./protocol";
 import { dispatch } from "./dispatcher";
+import { customDeviceName, localDevice, deviceId } from "./device";
 type State = "offline" | "connecting" | "online" | "retrying" | "failed";
 function endpoint(raw: string) {
   const url = new URL(raw);
@@ -57,6 +58,9 @@ export class RemoteConnection {
   private readonly awaitingAck = new Map<string, TaskRecord[]>();
   private socket?: Bun.WebSocket;
   private address = "";
+  private readonly defaultName = localDevice().defaultName;
+  private name = "";
+  private id = "";
   private auto = false;
   private pingMs: number | null = null;
   private state: State = "offline";
@@ -74,6 +78,12 @@ export class RemoteConnection {
 
   constructor(private runtime: Runtime) {
     this.file = join(runtime.store.root, "remote.json");
+    try {
+      this.id = deviceId(runtime.store.root, localDevice().platformId);
+    } catch {
+      this.state = "failed";
+      this.lastError = "invalid_device_id";
+    }
     this.unsubscribeTasks = runtime.onTaskUpdate((task) => {
       if (task[ownerKey] !== this.owner || this.state !== "online") return;
       const buffer = task.requestId && this.awaitingAck.get(task.requestId);
@@ -97,11 +107,39 @@ export class RemoteConnection {
     }
   }
 
+  private sendDevice() {
+    if (this.socket?.readyState === 1 && this.state === "online") {
+      this.socket.send(
+        JSON.stringify({
+          event: "device.info",
+          deviceId: this.id,
+          deviceName: this.name || this.defaultName,
+        }),
+      );
+    }
+  }
+
+  setDeviceName(value: string) {
+    const name = customDeviceName(value);
+    if (name === this.name) return;
+    this.persist(this.address, this.auto, name);
+    this.sendDevice();
+  }
+
   status() {
     return {
       capabilities: REMOTE_CAPABILITIES,
       state: this.state,
       address: this.address,
+      deviceName: this.name || this.defaultName,
+      defaultDeviceName: this.defaultName,
+      customDeviceName: this.name,
+      deviceId: this.id,
+      deviceIdSource: localDevice().platformId
+        ? "system"
+        : this.id[14] === "8"
+          ? "cached"
+          : "local",
       auto: this.auto,
       pingMs: this.pingMs,
       connectedAt: this.connectedAt,
@@ -111,12 +149,14 @@ export class RemoteConnection {
   }
 
   start() {
-    if (!existsSync(this.file)) return;
+    if (!this.id || !existsSync(this.file)) return;
     try {
       const saved = JSON.parse(readFileSync(this.file, "utf8")) as {
         address?: string;
+        deviceName?: string;
         auto?: boolean;
       };
+      this.name = customDeviceName(saved.deviceName ?? "");
       this.changeAddress(saved.address ? endpoint(saved.address) : "");
       this.auto = Boolean(this.address && saved.auto === true);
       if (this.auto) this.open();
@@ -126,37 +166,45 @@ export class RemoteConnection {
     }
   }
 
-  private persist(address: string, auto: boolean) {
-    if (address) {
+  private persist(address: string, auto: boolean, name = this.name) {
+    if (!this.id) throw Error("invalid_device_id");
+    if (address || name) {
       const tmp = this.file + "." + crypto.randomUUID();
       try {
-        writeFileSync(tmp, JSON.stringify({ address, auto }), {
-          mode: 0o600,
-          flag: "wx",
-        });
+        writeFileSync(
+          tmp,
+          JSON.stringify({ address, auto, deviceName: name }),
+          {
+            mode: 0o600,
+            flag: "wx",
+          },
+        );
         renameSync(tmp, this.file);
       } finally {
         rmSync(tmp, { force: true });
       }
     } else rmSync(this.file, { force: true });
     this.auto = auto;
+    this.name = name;
   }
 
-  connect(raw: string, auto = false) {
+  connect(raw: string, auto = false, name = this.name) {
     const address = endpoint(raw.trim() || this.address);
-    this.persist(address, auto);
+    this.persist(address, auto, customDeviceName(name));
     this.changeAddress(address);
     this.attempts = 0;
     this.lastError = "";
     this.open();
   }
 
-  setAuto(enabled: boolean, raw: string) {
+  setAuto(enabled: boolean, raw: string, name = this.name) {
     if (enabled && (!this.address || raw.trim() || !this.socket)) {
-      this.connect(raw, true);
+      this.connect(raw, true, name);
       return;
     }
-    this.persist(this.address, enabled);
+    const previous = this.name;
+    this.persist(this.address, enabled, customDeviceName(name));
+    if (previous !== this.name) this.sendDevice();
     if (!enabled && this.state === "retrying") this.stop();
   }
 
@@ -280,6 +328,12 @@ export class RemoteConnection {
       this.state = "online";
       this.connectedAt = new Date().toISOString();
       this.lastError = "";
+      try {
+        this.sendDevice();
+      } catch {
+        fail("device_info_failed");
+        return;
+      }
       ping();
     };
     ws.onmessage = async (event) => {

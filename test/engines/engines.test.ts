@@ -289,12 +289,18 @@ test.skipIf(!process.env.TEST_CHROME)(
     try {
       const url =
         "ws://127.0.0.1:" + server.port + "/ws?key=test%2Fabc&tenant=demo";
+      const identity = {
+        event: "device.info",
+        deviceId: connection.status().deviceId,
+        deviceName: connection.status().deviceName,
+      };
       expect(() => connection.connect("ws://example.org/?key=a")).toThrow();
       expect(() => connection.connect("wss://example.org/")).toThrow();
       connection.connect(url, true);
       await wait(
-        () => connection.status().pingMs !== null && replies.length === 1,
+        () => connection.status().pingMs !== null && replies.length === 2,
       );
+      expect(JSON.parse(replies.shift()!)).toEqual(identity);
       expect(replies[0]).toContain("local test");
       expect(replies[0]).not.toContain("fingerprint");
       expect(connection.status().address).toBe(url);
@@ -357,6 +363,14 @@ test.skipIf(!process.env.TEST_CHROME)(
       await wait(
         () => connections === 3 && connection.status().pingMs !== null,
       );
+      await wait(
+        () => replies.filter((msg) => msg.includes("device.info")).length === 2,
+      );
+      expect(
+        replies
+          .filter((msg) => msg.includes("device.info"))
+          .map((msg) => JSON.parse(msg)),
+      ).toEqual([identity, identity]);
       connection.setAuto(false, "");
       expect(connection.status().state).toBe("online");
       expect(connection.status().auto).toBe(false);

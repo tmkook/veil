@@ -10,10 +10,16 @@ export function RemoteSettings({ t }: { t: Translate }) {
     state: "offline",
     configured: false,
     auto: false,
+    deviceId: "",
+    deviceIdSource: "",
+    deviceName: "",
+    defaultDeviceName: "",
+    customDeviceName: "",
     pingMs: null as number | null,
     handledRequests: 0,
     lastError: "",
   });
+  const [draft, setDraft] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   useEffect(() => localStorage.removeItem("remoteAddress"), []);
   const [remoteError, setRemoteError] = useState(false);
@@ -33,14 +39,18 @@ export function RemoteSettings({ t }: { t: Translate }) {
     (next) => setRemote(next),
     () => setRemote((old) => ({ ...old, state: "unavailable", pingMs: null })),
   );
-  async function remoteAction(action: "connect" | "disconnect" | "auto") {
+  const editedName = draft?.trim();
+  const deviceName = editedName === remote.defaultDeviceName ? "" : editedName;
+  async function remoteAction(
+    action: "connect" | "disconnect" | "auto" | "rename",
+  ) {
     const auto = action === "auto" ? !remote.auto : remote.auto;
     if (action === "connect" || (action === "auto" && auto && !connected)) {
       if (
         !confirm(
           t(
-            "允许此服务器查看、创建、修改、打开、关闭和删除窗口，并运行已授权脚本？删除窗口会清除该窗口的本地登录数据。",
-            "Allow this server to view, create, edit, open, close and delete profiles and run approved scripts? Deleting a profile also removes its local session data.",
+            "连接后将发送设备名称和设备 ID。允许此服务器查看、创建、修改、打开、关闭和删除窗口，并运行已授权脚本？删除窗口会清除该窗口的本地登录数据。",
+            "Connecting shares the device name and ID. Allow this server to view, create, edit, open, close and delete profiles and run approved scripts? Deleting a profile also removes its local session data.",
           ),
         )
       )
@@ -48,11 +58,17 @@ export function RemoteSettings({ t }: { t: Translate }) {
     }
     setPendingRemote(true);
     try {
-      const response = await postJson("/remote", { action, address, auto });
+      const response = await postJson("/remote", {
+        action,
+        address: action === "rename" ? undefined : address,
+        auto,
+        deviceName,
+      });
       if (!response.ok) throw Error();
       const next = (await response.json()) as typeof remote;
       setRemote(next);
-      setAddress("");
+      if (action !== "rename") setAddress("");
+      if (action !== "disconnect") setDraft(null);
       setRemoteError(false);
     } catch {
       setRemoteError(true);
@@ -78,6 +94,52 @@ export function RemoteSettings({ t }: { t: Translate }) {
             {remote.pingMs === null ? "—" : remote.pingMs + " ms"}
           </strong>
         </span>
+      </div>
+      <div class="fieldGroup">
+        <label for="remote-device-name">{t("设备名称", "Device name")}</label>
+        <div class="inlineField">
+          <input
+            id="remote-device-name"
+            name="remote-device-name"
+            {...textInput}
+            class="input"
+            type="text"
+            autoComplete="off"
+            maxLength={128}
+            disabled={pendingRemote || !remote.deviceId}
+            value={draft ?? remote.deviceName}
+            placeholder={remote.defaultDeviceName}
+            onInput={(e) => {
+              setDraft((e.currentTarget as HTMLInputElement).value);
+              setRemoteError(false);
+            }}
+          />
+          <button
+            type="button"
+            class="btn"
+            data-variant="outline"
+            disabled={
+              pendingRemote ||
+              draft === null ||
+              deviceName === remote.customDeviceName
+            }
+            onClick={() => remoteAction("rename")}
+          >
+            {t("保存", "Save")}
+          </button>
+        </div>
+        <small class="remoteDeviceId">
+          {t("设备 ID", "Device ID")} · {remote.deviceId || "—"}
+          {remote.deviceId &&
+            remote.deviceIdSource === "local" &&
+            t(
+              "（本地生成，清除数据后会变化）",
+              " (local, resets if data is cleared)",
+            )}
+          {remote.deviceId &&
+            remote.deviceIdSource === "cached" &&
+            t("（已缓存）", " (cached)")}
+        </small>
       </div>
       <div class="fieldGroup">
         <label for="remote-url-input">{t("服务器地址", "Server URL")}</label>
@@ -107,7 +169,8 @@ export function RemoteSettings({ t }: { t: Translate }) {
             class="btn primary"
             disabled={
               pendingRemote ||
-              (!connected && !address.trim() && !remote.configured)
+              (!connected &&
+                (!remote.deviceId || (!address.trim() && !remote.configured)))
             }
             onClick={() => remoteAction(connected ? "disconnect" : "connect")}
           >
@@ -124,6 +187,7 @@ export function RemoteSettings({ t }: { t: Translate }) {
           checked={remote.auto}
           disabled={
             pendingRemote ||
+            !remote.deviceId ||
             (!address.trim() && !remote.configured && !remote.auto)
           }
           onClick={(e) => {
@@ -134,10 +198,18 @@ export function RemoteSettings({ t }: { t: Translate }) {
       </label>
       <p>
         {t(
-          "服务器地址会持久化保存在本地；开启自动连接后，应用启动时将自动重连。",
-          "Server URL is saved locally; enable auto-connect to reconnect automatically on startup.",
+          "清空名称并保存可恢复自动命名。连接时会发送设备名称和 ID。开启自动连接后，应用启动时将自动重连。",
+          "Clear and save to restore the default name. Connections share the device name and ID. Auto-connect reconnects on startup.",
         )}
       </p>
+      {remote.lastError === "invalid_device_id" && (
+        <p role="alert">
+          {t(
+            "无法读取或保存设备 ID，请检查数据目录中的 device-id 文件。",
+            "Cannot load or save the device ID. Check device-id in the data directory.",
+          )}
+        </p>
+      )}
       {remoteError && (
         <p role="alert">
           {t(

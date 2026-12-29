@@ -145,11 +145,39 @@ test.skipIf(!process.env.TEST_CHROME)(
         await click("远程控制");
         await checkInputSettings();
         expect(await page.getByText("授权令牌").count()).toBe(0);
+        const nameInput = page.locator("#remote-device-name");
+        await page.locator("#remote-device-name:enabled").waitFor();
+        const autoName = await nameInput.inputValue();
+        expect(autoName).toMatch(/.+-.+-.+/);
+        const deviceId = (
+          await page.locator(".remoteDeviceId").innerText()
+        ).match(/[0-9a-f-]{36}/)?.[0];
+        expect(deviceId).toBeTruthy();
+        await nameInput.fill("测试设备");
         await page.locator("[name=remote-url]").fill(lab.endpoint);
         await page.getByRole("switch").click();
         await page
           .locator(".connectionStatus strong")
           .filter({ hasText: "ms" })
+          .waitFor();
+        await control
+          .locator("#identity")
+          .filter({ hasText: "测试设备 · " + deviceId })
+          .waitFor();
+        await nameInput.fill("在线改名");
+        const saveName = page
+          .locator(".remotePanel")
+          .getByRole("button", { name: "保存", exact: true });
+        await saveName.click();
+        await control
+          .locator("#identity")
+          .filter({ hasText: "在线改名 · " + deviceId })
+          .waitFor();
+        await nameInput.fill("");
+        await saveName.click();
+        await control
+          .locator("#identity")
+          .filter({ hasText: autoName + " · " + deviceId })
           .waitFor();
         expect(await page.getByRole("switch").isChecked()).toBe(true);
         expect(await page.locator("[name=remote-url]").inputValue()).toBe("");

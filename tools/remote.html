@@ -93,6 +93,7 @@
     <h1>Veil · 远程控制测试</h1>
     <strong id="state">等待连接</strong>
   </header>
+  <small id="identity" style="overflow-wrap:anywhere"></small>
   <section>
     <h2>1　连接本机工作台</h2>
     <div class="row">
@@ -240,12 +241,18 @@
       );
     }
     ws.onclose = () => {
+      $("identity").textContent="";
       $("state").textContent = "测试服务已断开";
       connected = false;
     };
     ws.onmessage = (e) => {
       const x = JSON.parse(e.data);
+      if(x.event==="device.info"){
+        $("identity").textContent=x.deviceName+" · "+x.deviceId;
+        return;
+      }
       if ("connected" in x) {
+        $("identity").textContent="";
         connected = x.connected;
         $("state").textContent = connected ? "已连接" : "等待连接";
         if (connected) load();

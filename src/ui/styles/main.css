@@ -1308,6 +1308,16 @@ details pre {
 .connectionStatus i.retrying {
   background: #d79724;
 }
+.remoteDeviceId {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--sub);
+  user-select: text;
+}
+.remotePanel .fieldGroup + .fieldGroup {
+  margin-top: 16px;
+}
 #settings .remotePanel p {
   margin: 8px 0 0;
 }

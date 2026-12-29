@@ -39,12 +39,16 @@ globalThis.fetch = (url, options) => {
     ($fixture + [Environment]::NewLine + $source) | Set-Content -Encoding utf8NoBOM "$App\src\main.ts"
     $launcher = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c Veil.cmd' -WorkingDirectory $App -PassThru -NoNewWindow -Environment @{LOCALAPPDATA=$testRoot; GRU_OPEN_UI='0'}
     Wait-Veil 'api' 'version' '0.0.0'
+    $device = Invoke-RestMethod "$origin/remote"
+    if (!$device.deviceId -or $device.deviceName -notmatch '-Windows-.+') { throw 'Missing Windows identity' }
+    Write-Host "Device identity source: $($device.deviceIdSource)"
     $headers = @{ Origin=$origin }
     Invoke-RestMethod "$origin/updates/prepare" -Method Post -Headers $headers -Body (@{tag="v$Version"}|ConvertTo-Json) -ContentType 'application/json'
     Wait-Veil 'updates/status' 'state' 'ready'
     $result = Invoke-RestMethod "$origin/updates/install" -Method Post -Headers $headers
     if ($result.state -ne 'installing') { throw 'Handoff failed' }
     Wait-Veil 'api' 'version' $Version
+    if ((Invoke-RestMethod "$origin/remote").deviceId -ne $device.deviceId) { throw 'Device identity changed after restart' }
     if ((Get-Content "$profileDir\sentinel.txt") -ne 'keep') { throw 'Profile modified' }
     if ((Get-Content "$App\update.pub" -Raw).Trim() -ne (Get-Content tools/update.pub -Raw).Trim()) { throw 'Update key not restored' }
     Write-Host "Veil.cmd upgraded 0.0.0 to $Version, restarted, and preserved the profile."

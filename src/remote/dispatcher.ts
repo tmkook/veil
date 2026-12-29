@@ -85,7 +85,7 @@ export function dispatch(
   switch (cmd.op) {
     case "hello":
       return {
-        protocolVersion: "1.2",
+        protocolVersion: "1.3",
         capabilities: REMOTE_CAPABILITIES,
       };
     case "template.list":

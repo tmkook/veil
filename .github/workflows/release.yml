@@ -146,7 +146,7 @@ jobs:
             git fetch origin refs/heads/gh-pages
             git worktree add --detach update-feed FETCH_HEAD
             if [[ -f update-feed/windows.json ]]; then
-              bun -e 'if (Bun.semver.order(process.env.RELEASE_TAG.slice(1),require("./update-feed/windows.json").tag.slice(1))!==1) throw Error("Refusing to downgrade update feed")'
+              bun -e 'if (Bun.semver.order(process.env.RELEASE_TAG.slice(1),require("./update-feed/windows.json").tag.slice(1))<0) throw Error("Refusing to downgrade update feed")'
             fi
           else
             git worktree add --orphan -b gh-pages update-feed

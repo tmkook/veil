@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "hono/jsx/dom";
+import { useLayoutEffect, useRef } from "hono/jsx/dom";
 type MenuActions = {
   openSettings: () => void;
   newProfile: () => void;
@@ -7,7 +7,7 @@ type MenuActions = {
 export function useDesktopMenu(actions: MenuActions) {
   const menuActions = useRef(actions);
   menuActions.current = actions;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onMenu = (e: Event) => {
       const action = (e as CustomEvent<string>).detail;
       if (action === "open-settings") menuActions.current.openSettings();

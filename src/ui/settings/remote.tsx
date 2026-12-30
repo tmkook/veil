@@ -203,6 +203,14 @@ export function RemoteSettings({ t }: { t: Translate }) {
           "Clear and save to restore the default name. Connections share the device name and ID. Auto-connect reconnects on startup.",
         )}
       </p>
+      {remote.lastError === "tls_error" && (
+        <p role="alert">
+          {t(
+            "远程服务器 TLS 连接失败，请检查服务器证书、系统时间及代理设置。",
+            "TLS connection failed. Check the server certificate, system clock and proxy settings.",
+          )}
+        </p>
+      )}
       {remote.lastError === "invalid_device_id" && (
         <p role="alert">
           {t(

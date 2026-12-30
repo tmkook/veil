@@ -41,7 +41,7 @@ export function options(input: Record<string, string>) {
   const d = template(device, input.modelId);
   const { locale, timezoneId, colorScheme } = input;
   if (!locale || !timezoneId) throw Error("请填写语言和时区");
-  new Intl.DateTimeFormat(locale, { timeZone: timezoneId });
+  if (typeof Intl !== "undefined") new Intl.DateTimeFormat(locale, { timeZone: timezoneId });
   if (colorScheme !== "dark" && colorScheme !== "light")
     throw Error("主题无效");
   function number(value: string, fallback: number, min: number, max: number) {

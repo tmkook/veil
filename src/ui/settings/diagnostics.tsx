@@ -4,7 +4,6 @@ import { Check, Info, Play, ShieldCheck } from "lucide";
 import type { Snapshot, Report } from "@/shared/contracts";
 import { submitProfile } from "../api";
 import type { Translate } from "../types";
-import type { Child } from "hono/jsx";
 import { icon } from "../components/icon";
 
 type Props = {
@@ -13,7 +12,6 @@ type Props = {
   dirtyId: string;
   t: Translate;
   message: (code: string) => string;
-  children: Child;
 };
 
 export function Diagnostics({
@@ -22,7 +20,6 @@ export function Diagnostics({
   dirtyId,
   t,
   message,
-  children,
 }: Props) {
   const [target, setTarget] = useState("");
   const [pending, setPending] = useState(false);
@@ -71,10 +68,6 @@ export function Diagnostics({
   }
   return (
     <div class="diagnostics">
-      <section>
-        <h3>{t("环境检测", "Environment checks")}</h3>
-        {children}
-      </section>
       <section>
         <h3>{t("指纹自检", "Fingerprint check")}</h3>
         <form

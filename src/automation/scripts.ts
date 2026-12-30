@@ -1,9 +1,5 @@
-import {
-  githubDownloadUrl,
-  type DownloadAccelerator,
-} from "@/shared/downloads";
-import { isAbsolute } from "node:path";
-
+declare function byteLength(text: string): number;
+declare function sha256(text: string): string;
 export const limit = 512 * 1024;
 export const maxResultBytes = 256 * 1024;
 
@@ -259,7 +255,7 @@ export function compileScript(code: string) {
   );
 }
 export function parseScript(source: string, code: string) {
-  if (!source || !code?.trim() || Buffer.byteLength(code) > limit)
+  if (!source || !code?.trim() || byteLength(code) > limit)
     throw Error("script-size");
   // Compile only. The shell never runs the imported code.
   try {
@@ -286,63 +282,10 @@ export function parseScript(source: string, code: string) {
     meta,
     fields,
     schema: toJsonSchema(meta, fields),
-    hash: new Bun.CryptoHasher("sha256").update(code).digest("hex"),
+    hash: sha256(code),
   };
 }
 export type LocalScript = ReturnType<typeof parseScript>;
-
-export async function importScript(
-  source: string,
-  uploaded?: string,
-  accelerator: DownloadAccelerator = "",
-) {
-  if (source.startsWith("file:") && uploaded !== undefined) {
-    if (!source.endsWith(".js")) throw Error("script-source");
-    return parseScript(source, uploaded);
-  }
-  if (isAbsolute(source) && source.endsWith(".js")) {
-    const file = Bun.file(source);
-    if (!(await file.stat()).isFile() || file.size > limit)
-      throw Error("script-size");
-    return parseScript(source, await file.text());
-  }
-  const url = new URL(source);
-  if (
-    (url.protocol !== "https:" &&
-      !(
-        url.protocol === "http:" &&
-        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-      )) ||
-    url.username ||
-    url.password
-  )
-    throw Error("script-source");
-  const res = await fetch(githubDownloadUrl(url.href, accelerator), {
-    redirect: "error",
-    signal: AbortSignal.timeout(15000),
-    credentials: "omit",
-  });
-  if (
-    !res.ok ||
-    !res.body ||
-    res.headers.get("content-type")?.includes("text/html")
-  )
-    throw Error("script-download");
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      throw Error("script-size");
-    }
-    chunks.push(value);
-  }
-  return parseScript(source, Buffer.concat(chunks).toString("utf8"));
-}
 
 export function normalizeScriptParams(
   fields: Record<string, Field>,

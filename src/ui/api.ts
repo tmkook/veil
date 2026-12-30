@@ -1,3 +1,4 @@
+import { request as fetch } from "@/shared/ipc";
 import type { Snapshot } from "@/shared/contracts";
 import type { Draft } from "./types";
 export async function loadSnapshot(): Promise<Snapshot> {

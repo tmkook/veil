@@ -1,0 +1,85 @@
+name: Desktop
+on:
+  push:
+    branches-ignore: ['gh-pages']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and test
+        run: |
+          cargo fmt --all --check
+          cargo build --locked -p veil
+          cargo test --locked --workspace
+          cargo test --locked -p veil -- --ignored --skip persistent_browser
+      - name: Smoke test
+        run: |
+          export VEIL_DATA_DIR="$RUNNER_TEMP/veil-test"
+          if [[ $RUNNER_OS == Windows ]]; then
+            powershell.exe -NoProfile -Command '$p = Start-Process target/debug/veil.exe -ArgumentList "--smoke-test" -Wait -PassThru; exit $p.ExitCode'
+          else
+            target/debug/veil --smoke-test
+          fi
+      - run: cargo install tauri-cli --version 2.13.1 --locked
+      - name: Build test installers
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: bash tools/package.sh
+      - name: Sign versioned release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          VEIL_TAURI_PUBLIC_KEY: ${{ vars.VEIL_TAURI_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml)"
+          test -n "$VEIL_TAURI_PUBLIC_KEY"
+          bash tools/package.sh
+      - name: Install, launch and uninstall the Windows build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./tools/test-windows.ps1
+      - name: Start packaged macOS application
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k dist/Veil-macOS-arm64.zip "$RUNNER_TEMP/packaged"
+          VEIL_DATA_DIR="$RUNNER_TEMP/verify-install" "$RUNNER_TEMP/packaged/Veil.app/Contents/MacOS/veil" --verify-install
+          VEIL_DATA_DIR="$RUNNER_TEMP/packaged-test" "$RUNNER_TEMP/packaged/Veil.app/Contents/MacOS/veil" --smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veil-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    concurrency: veil-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: veil-*
+          path: dist
+          merge-multiple: true
+      - name: Publish installers and signed feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish.sh

@@ -1,7 +1,8 @@
 /** @jsxImportSource hono/jsx/dom */
+import { request as fetch } from "@/shared/ipc";
 import { postJson } from "../api";
 import { textInput } from "../components/text-input";
-import { Download, Play, RefreshCw } from "lucide";
+import { Download, Play, RefreshCw, X } from "lucide";
 import type { Translate } from "../types";
 import type { Snapshot } from "@/shared/contracts";
 import { icon } from "../components/icon";
@@ -66,7 +67,14 @@ export function EngineSettings({
     setEngineError("");
     try {
       const response = await postJson("/engines", { action, id: key });
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        if (action === "cancel") {
+          const fresh = await fetch("/engines");
+          if (fresh.ok) syncEngines(await fresh.json());
+          return;
+        }
+        throw Error();
+      }
       const next = await response.json();
       syncEngines(next, action === "default" ? engines.preferred : undefined);
     } catch {
@@ -165,18 +173,30 @@ export function EngineSettings({
                 </p>
               </div>
               <div>
-                {e.updateAvailable && (
-                  <button
-                    class="btn primary"
-                    disabled={!!pending || e.running}
-                    onClick={() => manageEngine("update", e.id)}
-                  >
-                    {icon(RefreshCw, 13)}
-                    {activeJob?.action === "update"
-                      ? activeJob.progress + "%"
-                      : t("更新内核", "Update")}
-                  </button>
-                )}
+                {e.updateAvailable &&
+                  (activeJob?.action === "update" ? (
+                    <>
+                      <small>{activeJob.progress}%</small>
+                      <button
+                        type="button"
+                        class="btn"
+                        data-variant="outline"
+                        onClick={() => manageEngine("cancel", e.id)}
+                      >
+                        {icon(X, 14)}
+                        {t("取消", "Cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      class="btn primary"
+                      disabled={!!pending || e.running}
+                      onClick={() => manageEngine("update", e.id)}
+                    >
+                      {icon(RefreshCw, 13)}
+                      {t("更新内核", "Update")}
+                    </button>
+                  ))}
                 {e.ready && engines.preferred !== e.id && (
                   <button
                     class="btn"
@@ -196,6 +216,19 @@ export function EngineSettings({
                   >
                     {t("卸载", "Remove")}
                   </button>
+                ) : activeJob ? (
+                  <>
+                    <small>{activeJob.progress}%</small>
+                    <button
+                      type="button"
+                      class="btn"
+                      data-variant="outline"
+                      onClick={() => manageEngine("cancel", e.id)}
+                    >
+                      {icon(X, 14)}
+                      {t("取消", "Cancel")}
+                    </button>
+                  </>
                 ) : (
                   <button
                     class="btn"
@@ -204,9 +237,7 @@ export function EngineSettings({
                     onClick={() => manageEngine("install", e.id)}
                   >
                     {icon(Download)}
-                    {activeJob
-                      ? activeJob.progress + "%"
-                      : t("下载", "Download")}
+                    {t("下载", "Download")}
                   </button>
                 )}
                 {e.ready && (
@@ -266,7 +297,10 @@ export function EngineSettings({
       {(engineError || engines.job?.error) && (
         <p role="alert">
           {engineError ||
-            (engines.job?.message === "engine-7zip-required"
+            (engines.job?.message === "engine-tls"
+              ? t("下载服务器 TLS 验证失败，请检查系统时间、系统证书更新和代理设置。",
+                  "TLS verification failed. Check your clock, system certificate updates and proxy settings.")
+              : engines.job?.message === "engine-7zip-required"
               ? t(
                   "请安装 7-Zip 并检查内核安装包后重试。",
                   "Install 7-Zip and check the downloaded installer.",

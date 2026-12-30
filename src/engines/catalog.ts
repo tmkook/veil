@@ -16,8 +16,8 @@ export type VendorBuild = {
 };
 
 export function platformKey(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
+  platform: string,
+  arch: string,
 ): PlatformKey | null {
   if (platform === "darwin" && arch === "arm64") return "darwin-arm64";
   if (platform === "darwin" && arch === "x64") return "darwin-x64";
@@ -28,14 +28,14 @@ export function platformKey(
   return null;
 }
 
-export function binaryFileFor(platform: NodeJS.Platform = process.platform) {
+export function binaryFileFor(platform: string) {
   if (platform === "darwin") return "Chromium.app/Contents/MacOS/Chromium";
   if (platform === "win32") return "chrome.exe";
   return "chrome";
 }
 
 export function preferredFormatFor(
-  platform: NodeJS.Platform = process.platform,
+  platform: string,
 ): PackageFormat {
   if (platform === "win32") return "exe";
   if (platform === "darwin") return "dmg";
@@ -202,8 +202,8 @@ export const cloakBuild: VendorBuild = {
 };
 
 export function defaultVendors(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
+  platform: string,
+  arch: string,
 ): VendorBuild[] {
   const key = platformKey(platform, arch);
   if (!key) return [];

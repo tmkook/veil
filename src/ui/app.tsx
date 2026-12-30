@@ -1,4 +1,5 @@
 /** @jsxImportSource hono/jsx/dom */
+import { request as fetch } from "@/shared/ipc";
 import { usePoll } from "./hooks/use-poll";
 import { useMemo, useState, useEffect } from "hono/jsx/dom";
 import {
@@ -26,7 +27,6 @@ import { RemoteSettings } from "./settings/remote";
 import { EngineSettings } from "./settings/engines";
 import { useScriptLibrary } from "./settings/scripts";
 import { AutomationDialog } from "./automation/dialog";
-import { PreflightDialog } from "./diagnostics/preflight-dialog";
 
 import type { Draft } from "./types";
 import { icon } from "./components/icon";
@@ -45,7 +45,6 @@ import { TaskHistory } from "./profiles/task-history";
 import { useDesktopMenu } from "./hooks/use-desktop-menu";
 import { useNotice } from "./hooks/use-notice";
 import { usePreferences } from "./hooks/use-preferences";
-import { usePreflight } from "./diagnostics/use-preflight";
 type Profile = Snapshot["profiles"][number];
 
 export function App({ initial }: { initial: Snapshot }) {
@@ -81,13 +80,6 @@ export function App({ initial }: { initial: Snapshot }) {
   useEffect(() => {
     void sendLaunchAtLogin("status");
   }, []);
-  const {
-    preflight,
-    preflightOpen,
-    setPreflightOpen,
-    preflightChecking,
-    runEnvPreflight,
-  } = usePreflight();
 
   function showSection(next: string) {
     setSection(next);
@@ -506,18 +498,7 @@ export function App({ initial }: { initial: Snapshot }) {
               t={t}
               dirtyId={dirty ? id : ""}
               message={message}
-            >
-              <PreflightDialog
-                inline
-                report={preflight}
-                checking={preflightChecking}
-                lang={lang}
-                t={t}
-                onRecheck={() => runEnvPreflight(false)}
-                onOpenEngines={() => showSection("engines")}
-                setNotice={setNotice}
-              />
-            </Diagnostics>
+            />
             {section === "updates" && (
               <About
                 release={release}
@@ -528,41 +509,14 @@ export function App({ initial }: { initial: Snapshot }) {
             )}
           </SettingsDialog>
         </header>
-        {(preflight?.failedCount || setupIssue) && (
-          <div
-            class="setupNotice"
-            role="region"
-            aria-label={t("环境检查", "Environment check")}
-          >
-            <span>
-              {preflight?.failedCount
-                ? t(
-                    `启动环境检测发现 ${preflight.failedCount} 项异常，可能影响内核下载或窗口运行。`,
-                    `Environment preflight found ${preflight.failedCount} issue(s).`,
-                  )
-                : setupIssue}
-            </span>
-            {preflight?.failedCount ? (
-              <button
-                class="btn primary"
-                onClick={() => {
-                  setPreflightOpen(true);
-                  void runEnvPreflight(false);
-                }}
-              >
-                {t("查看并修复", "Inspect & fix")}
+        {setupIssue && (
+          <div class="setupNotice" role="region" aria-label={t("内核管理", "Engines")}>
+            <span>{setupIssue}</span>
+            {engines.writable && engines.entries.length > 0 && (
+              <button class="btn primary" onClick={() => showSection("engines")}>
+                {icon(Download, 15)}
+                {t("下载内核", "Download engine")}
               </button>
-            ) : (
-              engines.writable &&
-              engines.entries.length > 0 && (
-                <button
-                  class="btn primary"
-                  onClick={() => showSection("engines")}
-                >
-                  {icon(Download, 15)}
-                  {t("下载内核", "Download engine")}
-                </button>
-              )
             )}
           </div>
         )}
@@ -733,17 +687,6 @@ export function App({ initial }: { initial: Snapshot }) {
         t={t}
         message={message}
         onPendingChange={setAutomationPending}
-      />
-      <PreflightDialog
-        open={preflightOpen}
-        report={preflight}
-        checking={preflightChecking}
-        lang={lang}
-        t={t}
-        onClose={() => setPreflightOpen(false)}
-        onRecheck={() => runEnvPreflight(false)}
-        onOpenEngines={() => showSection("engines")}
-        setNotice={setNotice}
       />
       {notice && (
         <div role="status" popover="manual">

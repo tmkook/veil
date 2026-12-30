@@ -1,10 +1,12 @@
 /** @jsxImportSource hono/jsx/dom */
+import { invoke } from "@/shared/ipc";
 import { useState } from "hono/jsx/dom";
 import {
   downloadAccelerators,
   type DownloadAccelerator,
 } from "@/shared/downloads";
-import { postJson } from "../api";
+import { useAccelerator } from "./use-accelerator";
+import { textInput } from "../components/text-input";
 import { Download, Monitor, Palette, Languages, Power } from "lucide";
 import { icon } from "../components/icon";
 import type { Translate } from "../types";
@@ -19,11 +21,9 @@ type LaunchAtLoginBridge = {
     command: "status" | "enable" | "disable",
   ) => Promise<LaunchAtLoginStatus>;
 };
-const launchAtLogin = (
-  window as Window & {
-    webkit?: { messageHandlers?: { launchAtLogin?: LaunchAtLoginBridge } };
-  }
-).webkit?.messageHandlers?.launchAtLogin;
+const launchAtLogin: LaunchAtLoginBridge = {
+  postMessage: (command) => invoke("login", {command}),
+};
 export function useLoginItem() {
   const [loginItem, setLoginItem] = useState<LaunchAtLoginStatus>();
   const [loginPending, setLoginPending] = useState(false);
@@ -69,23 +69,7 @@ export function GeneralSettings({
   accelerator,
   setAccelerator,
 }: Preferences) {
-  const [saving, setSaving] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  async function save(value: string) {
-    setSaving(value);
-    setFailed(false);
-    try {
-      const response = await postJson("/settings/download-accelerator", {
-        accelerator: value,
-      });
-      if (!response.ok) throw Error();
-      setAccelerator((await response.json()).accelerator);
-    } catch {
-      setFailed(true);
-    } finally {
-      setSaving(null);
-    }
-  }
+  const mirror = useAccelerator(accelerator, setAccelerator);
   const { loginItem, loginPending, sendLaunchAtLogin } = login;
   return (
     <div class="preferences">
@@ -149,33 +133,44 @@ export function GeneralSettings({
           {icon(Download, 15)}
           {t("下载加速", "Download accelerator")}
         </label>
-        <select
-          id="pref-accelerator"
-          class="select"
-          disabled={saving !== null}
-          value={saving ?? accelerator}
-          onChange={(e) =>
-            void save((e.currentTarget as HTMLSelectElement).value)
-          }
-        >
-          <option value="">{t("不加速", "Direct download")}</option>
-          {downloadAccelerators.map((prefix) => (
-            <option key={prefix} value={prefix}>
-              {prefix}
-            </option>
-          ))}
-        </select>
+        <div class="inlineField" data-update-blocked={mirror.pending ? "true" : undefined}>
+          <input
+            id="pref-accelerator"
+            {...textInput}
+            class="input"
+            type="search"
+            list="acceleratorPresets"
+            maxLength={256}
+            placeholder={t(
+              "留空不加速，选择或输入 https:// 加速地址",
+              "Blank for direct, or select/enter an https:// URL",
+            )}
+            value={mirror.value}
+            aria-invalid={mirror.failed ? "true" : undefined}
+            onInput={(e) => mirror.change(e.currentTarget.value)}
+            onBlur={mirror.flush}
+            onKeyDown={(e) => { if (e.key === "Enter") mirror.flush(); }}
+          />
+          <datalist id="acceleratorPresets">
+            {downloadAccelerators.map((prefix) => (
+              <option key={prefix} value={prefix} />
+            ))}
+          </datalist>
+        </div>
         <p class="loginHint">
           {t(
             "应用到所有 GitHub 下载链接",
             "Applies to all GitHub download links",
           )}
         </p>
-        {failed && (
+        {mirror.failed === "storage" && (
+          <p role="alert">{t("保存失败，请检查数据目录写入权限。", "Save failed. Check directory permissions.")}</p>
+        )}
+        {mirror.failed === "invalid" && (
           <p role="alert">
             {t(
-              "下载加速设置保存失败，请重试。",
-              "Could not save the download accelerator. Try again.",
+              "请输入有效的 https:// 加速地址（不含账号密码或查询参数），或留空恢复直连。",
+              "Enter a valid https:// mirror URL (no credentials or query), or leave blank.",
             )}
           </p>
         )}

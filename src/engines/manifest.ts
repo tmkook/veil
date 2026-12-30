@@ -1,5 +1,19 @@
-import { basename } from "node:path";
-import { assertSafeDownloadUrl } from "./download";
+const basename = (url: string) => url.split("/").pop()!;
+declare function readManifest(url:string,accept:string):string|null;
+async function fetch(url:string, options:{headers?:Record<string,string>,redirect?:string}){
+  const data=readManifest(url,options.headers?.Accept || "*/*");
+  return {ok:data!=null, text:async()=>data!,json:async()=>JSON.parse(data!)};
+}
+function assertSafeDownloadUrl(raw: string) {
+  const url = new URL(raw);
+  const loopback =
+    url.protocol === "http:" &&
+    ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !loopback) || url.username || url.password)
+    throw Error("engine-url");
+  return url.href;
+}
+
 import {
   MOLTSKIN_REPO,
   type PlatformKey,
@@ -27,7 +41,7 @@ export type RemoteManifest = {
 
 function normalizeRemoteSpec(
   raw: RemoteEngineSpec | undefined,
-  platform: NodeJS.Platform,
+  platform: string,
 ): RemoteEngineSpec | null {
   if (!raw || typeof raw.version !== "string") return null;
   const version = raw.version.trim();
@@ -112,7 +126,6 @@ async function fetchGithubRepoRelease(
           Accept: "application/vnd.github+json",
           "User-Agent": "fingerprint-browser/0.2",
         },
-        signal: AbortSignal.timeout(10_000),
       },
     );
     if (res.ok) {
@@ -150,7 +163,6 @@ async function fetchGithubRepoRelease(
   try {
     const atomRes = await fetch(`https://github.com/${repo}/releases.atom`, {
       headers: { "User-Agent": "fingerprint-browser/0.2" },
-      signal: AbortSignal.timeout(10_000),
     });
     if (!atomRes.ok) return null;
     const atom = await atomRes.text();
@@ -165,7 +177,6 @@ async function fetchGithubRepoRelease(
         `https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`,
         {
           headers: { "User-Agent": "fingerprint-browser/0.2" },
-          signal: AbortSignal.timeout(10_000),
         },
       );
       if (!frag.ok) continue;
@@ -195,11 +206,11 @@ async function fetchGithubRepoRelease(
 
 export async function fetchRemoteCatalog(options: {
   manifestUrl?: string;
-  platform?: NodeJS.Platform;
-  arch?: string;
+  platform: string;
+  arch: string;
 }): Promise<Record<string, RemoteEngineSpec>> {
-  const platform = options.platform ?? process.platform;
-  const arch = options.arch ?? process.arch;
+  const platform = options.platform;
+  const arch = options.arch;
   const target = platformKey(platform, arch);
   if (!target) return {};
 
@@ -207,7 +218,6 @@ export async function fetchRemoteCatalog(options: {
     const url = assertSafeDownloadUrl(options.manifestUrl.trim());
     const res = await fetch(url, {
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
       headers: { Accept: "application/json" },
     });
     if (!res.ok) throw Error("engine-manifest");
@@ -264,7 +274,7 @@ function moltskinVersionString(base: string, patchRev?: string) {
 function pickBestMoltskinAsset(
   assets: Array<{ name: string; url: string; digest?: string; size?: number }>,
   assetKey: string,
-  platform: NodeJS.Platform,
+  platform: string,
 ): RemoteEngineSpec | null {
   const re = new RegExp(
     `^moltskin-kernel-(\\d+(?:\\.\\d+){2,4})-${assetKey}(?:-v(\\d+))?\\.(?:tar\\.gz|zip)$`,
@@ -310,7 +320,6 @@ async function fetchMoltskinGithubRelease(
           Accept: "application/vnd.github+json",
           "User-Agent": "fingerprint-browser/0.2",
         },
-        signal: AbortSignal.timeout(10_000),
       },
     );
     if (res.ok) {
@@ -342,7 +351,6 @@ async function fetchMoltskinGithubRelease(
       `https://github.com/${repo}/releases/expanded_assets/chromium-kernels`,
       {
         headers: { "User-Agent": "fingerprint-browser/0.2" },
-        signal: AbortSignal.timeout(10_000),
       },
     );
     if (frag.ok) {
@@ -377,7 +385,6 @@ async function fetchMoltskinGithubRelease(
           Accept: "application/vnd.github.raw+json",
           "User-Agent": "fingerprint-browser/0.2",
         },
-        signal: AbortSignal.timeout(10_000),
       },
     );
     if (res.ok) {

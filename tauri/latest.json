@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "pub_date": "2026-12-30T03:29:29Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNXV1OE5YcHZmVFhmc1RRMUlWMVhFOTR1aG5FbllZeGZ6WkNabm42cU1RS3ZmQ094TnU5NHc0T3B2dEVKQTZIb2hndlV0b2hUaUp1UWtZaUZWUWY4U210RTdGcmdHaHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjAxMjY3CWZpbGU6VmVpbC5hcHAudGFyLmd6CXZlcnNpb246MC4wLjEKZTZYNlYxVldvWUp4YWVWTG54RGdPdUdsRzJSM0wxUHFsbjJjTHFTMzQwWUNCUmJQb0M4ZmwwTXB0QW5aYWdMT2FkKzhGNjA3VVh0eVJaaG5DU2pkRFE9PQo=",
+      "url": "https://raw.githubusercontent.com/tmkook/veil/gh-pages/tauri/v0.0.1/Veil.app.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNXV1OE5YcHZmVFNvNXIvN05ZODBrWXM0OWtRVGhsU1lraDRkc0NlOFFwbHF6NHlmbVY4SmZyeWpITFR5K1hJOUVaU0J1aXBHNWdRL1RrcUM2M0lpbWlycUFkOEprMHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjAxMzE4CWZpbGU6VmVpbF8wLjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4wLjEKWDQ2dVdWL09temlGQ3MrQW42UEdoKzd3S3JvcHlpb3J5QVRrNlF4emxrRndzSEJCYWMrajV1aERNL3hiZ00yVUMwU0FqOWQ5eXZ2cEdxUnVGamNLQWc9PQo=",
+      "url": "https://github.com/tmkook/veil/releases/download/v0.0.1/Veil-Windows-x64.exe"
+    }
+  }
+}
